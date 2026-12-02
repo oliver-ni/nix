@@ -127,10 +127,16 @@ in
     recyclarr = {
       enable = true;
 
-      # TRaSH profiles, with custom formats synced automatically from the
-      # trash_ids. "[Anime] Remux-1080p" is the default for anime series;
-      # "WEB-1080p" is for regular TV, whose releases score far below the
-      # anime profile's 100-point minimum.
+      # TRaSH profiles; each trash_id also syncs the guide's default custom
+      # format groups for it. "[Anime] Remux-1080p" is the default for anime
+      # series; "WEB-1080p" is for regular TV, whose releases score far below
+      # the anime profile's 100-point minimum.
+      #
+      # Quality sizes are per instance, not per profile, and both instances
+      # mix anime with live action. TRaSH's anime sizes (5 MB/min floor) are
+      # used for both: the series/movie floors reject ordinary anime encodes
+      # (a 3 GB 1080p film is ~25 MB/min against Radarr's 50.8), and the
+      # profiles' LQ formats already filter undersized live-action releases.
       configuration = {
         sonarr.tv = {
           base_url = "http://localhost:8989";
@@ -149,16 +155,16 @@ in
           ];
         };
 
-        # TRaSH's "Remux 2160p (Combined)" profile for movies with official UHD
-        # releases: 2160p first, 1080p fallback. The anime filters keep fan
-        # upscales and raw/LQ groups from counting as upgrades. Anime films go
-        # to "[Anime] Remux-1080p" through a Seerr override rule on TMDB's
-        # anime keyword, since the UHD profile scores x265 and FLAC (most
-        # anime BD encodes) below its minimum.
+        # TRaSH's "Remux 2160p (Combined)" profile for movies: 2160p first,
+        # WEB and 1080p as fallbacks. Anime films go to "[Anime] Remux-1080p"
+        # through a Seerr override rule on TMDB's anime keyword, since the UHD
+        # profile scores x265 (most anime BD encodes) below its minimum. The
+        # raw/LQ anime groups are rejected on the UHD profile too, for anime
+        # added without that rule.
         radarr.movies = {
           base_url = "http://localhost:7878";
           api_key._secret = config.age.secrets.radarr-api-key.path;
-          quality_definition.type = "movie";
+          quality_definition.type = "anime";
           delete_old_custom_formats = true;
           quality_profiles = [
             {
@@ -173,7 +179,6 @@ in
           custom_formats = [
             {
               trash_ids = [
-                "bfd8eb01832d646a0a89c4deb46f8564" # Upscaled
                 "06b6542a47037d1e33b15aa3677c2365" # Anime Raws
                 "b0fdc5897f68c9a68c70c25169f77447" # Anime LQ Groups
               ];
