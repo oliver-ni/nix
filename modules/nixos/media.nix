@@ -155,12 +155,13 @@ in
           ];
         };
 
-        # TRaSH's "Remux 2160p (Combined)" profile for movies: 2160p first,
-        # WEB and 1080p as fallbacks. Anime films go to "[Anime] Remux-1080p"
-        # through a Seerr override rule on TMDB's anime keyword, since the UHD
-        # profile scores x265 (most anime BD encodes) below its minimum. The
-        # raw/LQ anime groups are rejected on the UHD profile too, for anime
-        # added without that rule.
+        # TRaSH's "UHD Bluray + WEB" profile for movies (encodes, not
+        # remuxes), with 1080p Bluray/WEB added below the guide's 2160p
+        # qualities so films that never got a 4K release still download and
+        # upgrade once one appears. Anime films go to "[Anime] Remux-1080p"
+        # through a Seerr override rule on TMDB's anime keyword. The raw/LQ
+        # anime groups are rejected on the UHD profile too, for anime added
+        # without that rule.
         radarr.movies = {
           base_url = "http://localhost:7878";
           api_key._secret = config.age.secrets.radarr-api-key.path;
@@ -168,8 +169,26 @@ in
           delete_old_custom_formats = true;
           quality_profiles = [
             {
-              trash_id = "d1d310673359205736b4b84acd5ea8c8";
+              trash_id = "64fb5f9858489bdac2af690e27c8f42f";
               reset_unmatched_scores.enabled = true;
+              qualities = [
+                { name = "Bluray-2160p"; }
+                {
+                  name = "WEB 2160p";
+                  qualities = [
+                    "WEBRip-2160p"
+                    "WEBDL-2160p"
+                  ];
+                }
+                { name = "Bluray-1080p"; }
+                {
+                  name = "WEB 1080p";
+                  qualities = [
+                    "WEBRip-1080p"
+                    "WEBDL-1080p"
+                  ];
+                }
+              ];
             }
             {
               trash_id = "722b624f9af1e492284c4bc842153a38";
@@ -184,7 +203,7 @@ in
               ];
               assign_scores_to = [
                 {
-                  trash_id = "d1d310673359205736b4b84acd5ea8c8";
+                  trash_id = "64fb5f9858489bdac2af690e27c8f42f";
                   score = -10000;
                 }
               ];
