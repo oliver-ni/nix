@@ -27,6 +27,40 @@
 
   boot.zfs.extraPools = [ "zfs78" ];
 
+  # /var holds the services' hand-set state (the arrs' databases, Seerr,
+  # Jellyfin, Komga, Kanidm) on the single NVMe, and their own backups sit
+  # beside it. Snapshot it daily and replicate the snapshots to the mirrored
+  # HDD pool, so a dead NVMe or a bad change can be rolled back. Still the
+  # same box: it is not an off-site copy.
+  services.sanoid = {
+    enable = true;
+    datasets."nixos/var" = {
+      autosnap = true;
+      autoprune = true;
+      hourly = 0;
+      daily = 14;
+      monthly = 0;
+      yearly = 0;
+    };
+    datasets."zfs78/var-backup" = {
+      autosnap = false;
+      autoprune = true;
+      hourly = 0;
+      daily = 30;
+      monthly = 0;
+      yearly = 0;
+    };
+  };
+
+  services.syncoid = {
+    enable = true;
+    commands."nixos/var" = {
+      target = "zfs78/var-backup";
+      extraArgs = [ "--no-sync-snap" ];
+      recvOptions = "u o canmount=noauto";
+    };
+  };
+
   # Long-haul transfers (the Amsterdam seedbox, remote Jellyfin streams) fold
   # under cubic on any packet loss; BBR keeps the window open.
   boot.kernelModules = [ "tcp_bbr" ];
