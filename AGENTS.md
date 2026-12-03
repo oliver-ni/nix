@@ -76,12 +76,6 @@ Operational notes for the media box. Each module's comments say what it does; th
 - Admin UIs (`sonarr`, `radarr`, `prowlarr`, `suwayomi`, `ha`) are at `<name>.ochazuke.org`, tailnet-only: DNS-only A records to `100.68.129.57` plus the `tailnetOnly` map in `proxy.nix`; add both when adding one. Public apps need no DNS record (wildcard CNAME → apex), only a host handle.
 - Home Assistant only honours `use_x_forwarded_for`/`trusted_proxies` from `/var/lib/hass/.storage/http` (its `yaml_migration_done` flag makes it ignore the YAML `http:` block); edit that JSON with HA stopped.
 
-## Kiosk (`modules/nixos/lolesports-kiosk.nix`)
-
-- The HDMI monitor runs cage on tty1 as the `kiosk` user, streamlink → mpv (NVDEC, native Wayland via `MPV_HOME/mpv.conf`) playing whichever LoL Esports match `pick-stream.py` ranks highest. The console is on tty2+.
-- cage hangs on SIGTERM (SIGINT too); `TimeoutStopSec=15` makes stops take 15 s, and a stop can leave it `failed` (Restart= does not apply to an explicit stop) — `systemctl start cage-tty1` fixes it.
-- Keep `systemd.targets.getty.wants = mkForce [ ]`: the getty module otherwise makes getty.target want `autovt@tty1` (the same unit as `getty@tty1`; a `/dev/null` mask of `getty@tty1` does not catch the alias), every `switch-to-configuration` starts it, and cage's `Conflicts=` then stops cage. Keep `linger = true` on the kiosk user: as a system user it gets a `user-light` session with no `user@` manager, and switch-to-configuration then fails its per-user activation (exit 4) for as long as cage is logged in.
-
 ## Photos
 
 - Shared read-only to guests at `smb://192.168.1.49/photos` on the LAN and `smb://100.68.129.57/photos` over Tailscale. Keep AppleDouble conversion disabled to preserve the archive. Reconnect Mac shares after changing Samba's Apple extensions. Check `smbclient` output for write denial: it can exit successfully even when an SMB command fails.
