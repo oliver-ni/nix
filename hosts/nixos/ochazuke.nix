@@ -57,7 +57,7 @@
     commands."nixos/var" = {
       target = "zfs78/var-backup";
       extraArgs = [ "--no-sync-snap" ];
-      recvOptions = "u o canmount=noauto";
+      recvOptions = "o mountpoint=none";
     };
   };
 
