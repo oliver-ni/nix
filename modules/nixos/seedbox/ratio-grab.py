@@ -83,11 +83,20 @@ def ensure_preferences():
         qb_post("app/setPreferences", {"json": json.dumps(changed)})
 
 
+def tracker_not_found(t):
+    """True when the private tracker explicitly reports this torrent deleted."""
+    for tr in qb_get("torrents/trackers", hash=t["hash"]):
+        if tr.get("tier", -1) >= 0 and "torrent not found" in (tr.get("msg") or "").lower():
+            return True
+    return False
+
+
 def cleanup(torrents, now):
     """Delete finished torrents that have seeded long enough or uploaded
-    enough, unless they are among the last seeders, and downloads that are
-    still under 10% with no transfer for STALL_TIME (the trackers let those go
-    without a hit-and-run). Returns the torrents that remain."""
+    enough, unless they are among the last seeders, downloads that are still
+    under 10% with no transfer for STALL_TIME (the trackers let those go
+    without a hit-and-run), and torrents the tracker has deleted. Returns the
+    torrents that remain."""
     remaining = []
     for t in torrents:
         # num_complete is the tracker's seed count, including us.
@@ -97,6 +106,9 @@ def cleanup(torrents, now):
         idle = now.timestamp() - t["last_activity"]
         if t["progress"] < 0.1 and idle >= STALL_TIME.total_seconds():
             log(f"{t['category']}: stalled at {t['progress'] * 100:.1f}% for {idle / 3600:.1f}h: {t['name']}")
+            qb_post("torrents/delete", {"hashes": t["hash"], "deleteFiles": "true"})
+        elif tracker_not_found(t):
+            log(f"{t['category']}: tracker removed torrent: {t['name']}")
             qb_post("torrents/delete", {"hashes": t["hash"], "deleteFiles": "true"})
         elif t["progress"] < 1 or not done:
             remaining.append(t)
