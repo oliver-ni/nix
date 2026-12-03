@@ -158,7 +158,8 @@ in
         # TRaSH's "UHD Bluray + WEB" profile for movies (encodes, not
         # remuxes), with 1080p Bluray/WEB added below the guide's 2160p
         # qualities so films that never got a 4K release still download and
-        # upgrade once one appears. Anime films go to "[Anime] Remux-1080p"
+        # upgrade once one appears. The disabled remuxes keep their rank so
+        # existing remux files are never "upgraded" to an encode. Anime films go to "[Anime] Remux-1080p"
         # through a Seerr override rule on TMDB's anime keyword. The raw/LQ
         # anime groups are rejected on the UHD profile too, for anime added
         # without that rule.
@@ -172,6 +173,10 @@ in
               trash_id = "64fb5f9858489bdac2af690e27c8f42f";
               reset_unmatched_scores.enabled = true;
               qualities = [
+                {
+                  name = "Remux-2160p";
+                  enabled = false;
+                }
                 { name = "Bluray-2160p"; }
                 {
                   name = "WEB 2160p";
@@ -179,6 +184,10 @@ in
                     "WEBRip-2160p"
                     "WEBDL-2160p"
                   ];
+                }
+                {
+                  name = "Remux-1080p";
+                  enabled = false;
                 }
                 { name = "Bluray-1080p"; }
                 {
