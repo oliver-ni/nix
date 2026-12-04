@@ -55,6 +55,10 @@ in
     extraConfig = {
       code-challenge-method = "S256";
       skip-provider-button = true;
+
+      # The default 30 s cuts off URL imports, which answer only once the
+      # model is downloaded.
+      upstream-timeout = "10m";
     };
   };
 
