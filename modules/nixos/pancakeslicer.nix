@@ -57,4 +57,15 @@ in
       skip-provider-button = true;
     };
   };
+
+  # oauth2-proxy exits when it cannot fetch the issuer's discovery document,
+  # which is served by Kanidm through Caddy; without the ordering it burns
+  # through systemd's start limit at boot and stays down.
+  systemd.services.oauth2-proxy = rec {
+    after = [
+      "kanidm.service"
+      "caddy.service"
+    ];
+    wants = after;
+  };
 }
