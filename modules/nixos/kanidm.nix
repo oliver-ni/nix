@@ -75,6 +75,10 @@ in
       file = ../../secrets/kanidm-oauth2-jellyfin.age;
       owner = "kanidm";
     };
+    kanidm-oauth2-slicer = {
+      file = ../../secrets/kanidm-oauth2-slicer.age;
+      owner = "kanidm";
+    };
   };
 
   environment.systemPackages = [ invite ];
@@ -151,6 +155,19 @@ in
           scopeMaps.ochazuke_users = [
             "openid"
             "profile"
+            "email"
+          ];
+        };
+
+        # oauth2-proxy in front of PancakeSlicer (pancakeslicer.nix). Admins
+        # only: whoever gets in can start prints.
+        slicer = {
+          displayName = "Slicer";
+          originUrl = "https://slicer.${domain}/oauth2/callback";
+          originLanding = "https://slicer.${domain}";
+          basicSecretFile = config.age.secrets.kanidm-oauth2-slicer.path;
+          scopeMaps.ochazuke_admins = [
+            "openid"
             "email"
           ];
         };

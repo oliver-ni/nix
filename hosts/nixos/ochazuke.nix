@@ -9,6 +9,7 @@
     ../../modules/nixos/jellyfin-client.nix
     ../../modules/nixos/kanidm.nix
     ../../modules/nixos/manga.nix
+    ../../modules/nixos/pancakeslicer.nix
     ../../modules/nixos/proxy.nix
     ../../modules/nixos/seedbox.nix
     ../../modules/nixos/tailscale.nix
