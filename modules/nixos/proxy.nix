@@ -79,6 +79,12 @@ in
             reverse_proxy localhost:25600
           }
 
+          # oauth2-proxy (pancakeslicer.nix) puts the Kanidm login in front.
+          @slicer host slicer.${domain}
+          handle @slicer {
+            reverse_proxy localhost:4180
+          }
+
           # The client covers requesting; Seerr's own UI stays for its admin.
           @requests host requests.${domain}
           handle @requests {
