@@ -1,7 +1,45 @@
-{ config, ... }:
+{ config, pkgs, ... }:
 
 let
   domain = "ochazuke.org";
+  version = "0.5.10";
+
+  # oliver-ni/PancakeSlicer's external-beside-ams branch: upstream v${version}
+  # plus the P2S external spool listed beside the AMS slots (upstream hides
+  # it while an AMS is attached). Only the web UI and the Go server are
+  # rebuilt and mounted over the ones in upstream's image.
+  src = pkgs.fetchFromGitHub {
+    owner = "oliver-ni";
+    repo = "PancakeSlicer";
+    rev = "c88baac53fa21049bf956e327fd860abec643043";
+    hash = "sha256-6a6lbiJDB34pmO+gpK69I3Gpk1RPiISJAR5/3tNoojY=";
+  };
+
+  web = pkgs.buildNpmPackage {
+    pname = "pancakeslicer-web";
+    inherit version src;
+    sourceRoot = "source/web";
+    npmDepsHash = "sha256-M1/zkZ5rBX5kmgWloHTsWtJlSKC3AvzU08rIGJJUEOs=";
+    installPhase = ''
+      find dist \( -name '*.map' -o -name '*.d.ts' -o -name bundle-report.json \) -delete
+      cp -r dist $out
+    '';
+  };
+
+  server = pkgs.buildGoModule {
+    pname = "pancakeslicer-server";
+    inherit version src;
+    sourceRoot = "source/server";
+    vendorHash = null;
+    env.CGO_ENABLED = 0;
+    ldflags = [
+      "-s"
+      "-w"
+      "-X main.buildRevision=${src.rev}"
+    ];
+    doCheck = false;
+    postInstall = "mv $out/bin/* $out/bin/orca-webapp-server";
+  };
 in
 {
   # PancakeSlicer (web UI, Go service and OrcaSlicer engine in one image) at
@@ -9,11 +47,16 @@ in
   # /var/lib/pancakeslicer. Hardening follows upstream's
   # deploy/docker-compose.yml.
   virtualisation.oci-containers.containers.pancakeslicer = {
-    image = "docker.io/zimengxiong/pancakeslicer:0.5.10";
-    volumes = [ "/var/lib/pancakeslicer:/data" ];
+    image = "docker.io/zimengxiong/pancakeslicer:${version}";
+    volumes = [
+      "/var/lib/pancakeslicer:/data"
+      "${web}:/app/web:ro"
+      "${server}/bin/orca-webapp-server:/app/engine/orca-webapp-server:ro"
+    ];
     environment = {
       ORCA_WEB_LISTEN = "127.0.0.1:6868";
       ORCA_WEB_PRINTER_NETWORK = "lan";
+      ORCA_WEB_SOURCE_URL = "https://github.com/oliver-ni/PancakeSlicer";
     };
 
     # Host networking: printer discovery (SSDP multicast and a subnet scan)
