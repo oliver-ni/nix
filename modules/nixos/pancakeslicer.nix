@@ -35,7 +35,7 @@ let
     ldflags = [
       "-s"
       "-w"
-      "-X main.buildRevision=v${version}-external-beside-ams"
+      "-X main.buildRevision=${src.rev}"
     ];
     doCheck = false;
     postInstall = "mv $out/bin/* $out/bin/orca-webapp-server";
@@ -56,6 +56,7 @@ in
     environment = {
       ORCA_WEB_LISTEN = "127.0.0.1:6868";
       ORCA_WEB_PRINTER_NETWORK = "lan";
+      ORCA_WEB_SOURCE_URL = "https://github.com/oliver-ni/PancakeSlicer";
     };
 
     # Host networking: printer discovery (SSDP multicast and a subnet scan)
