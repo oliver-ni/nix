@@ -11,8 +11,8 @@ let
   src = pkgs.fetchFromGitHub {
     owner = "oliver-ni";
     repo = "PancakeSlicer";
-    rev = "c94430d52d5f17740f4f932e042b64d45ef1fd86";
-    hash = "sha256-aDOY+nw3RHHK3xcCtj3ptxZhTYAtOtNfHhQ3xOTozJk=";
+    rev = "c88baac53fa21049bf956e327fd860abec643043";
+    hash = "sha256-6a6lbiJDB34pmO+gpK69I3Gpk1RPiISJAR5/3tNoojY=";
   };
 
   web = pkgs.buildNpmPackage {
