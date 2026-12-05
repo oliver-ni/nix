@@ -14,6 +14,8 @@ in
   "kanidm-admin-password.age".publicKeys = keys;
   "kanidm-idm-admin-password.age".publicKeys = keys;
   "kanidm-oauth2-jellyfin.age".publicKeys = keys;
+  "kanidm-oauth2-slicer.age".publicKeys = keys;
+  "slicer-cookie-secret.age".publicKeys = keys;
   "seedbox-ssh-key.age".publicKeys = keys;
   "seedbox-qbittorrent-auth.age".publicKeys = keys;
   "komga-komf-password.age".publicKeys = keys;
