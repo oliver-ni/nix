@@ -4,23 +4,21 @@ let
   domain = "ochazuke.org";
   version = "0.5.10";
 
-  # Upstream hides the P2S external spool while an AMS is attached; the patch
-  # lists it beside the AMS slots. Only the web UI and the Go server are
+  # oliver-ni/PancakeSlicer's external-beside-ams branch: upstream v${version}
+  # plus the P2S external spool listed beside the AMS slots (upstream hides
+  # it while an AMS is attached). Only the web UI and the Go server are
   # rebuilt and mounted over the ones in upstream's image.
-  src = pkgs.applyPatches {
-    src = pkgs.fetchFromGitHub {
-      owner = "zimengxiong";
-      repo = "pancakeslicer";
-      tag = "v${version}";
-      hash = "sha256-Oz/77+AyICki19+XlLzCYax2dfbiCa6D+Tk6yoBsnYY=";
-    };
-    patches = [ ./pancakeslicer/external-beside-ams.patch ];
+  src = pkgs.fetchFromGitHub {
+    owner = "oliver-ni";
+    repo = "PancakeSlicer";
+    rev = "c94430d52d5f17740f4f932e042b64d45ef1fd86";
+    hash = "sha256-aDOY+nw3RHHK3xcCtj3ptxZhTYAtOtNfHhQ3xOTozJk=";
   };
 
   web = pkgs.buildNpmPackage {
     pname = "pancakeslicer-web";
     inherit version src;
-    sourceRoot = "${src.name}/web";
+    sourceRoot = "source/web";
     npmDepsHash = "sha256-M1/zkZ5rBX5kmgWloHTsWtJlSKC3AvzU08rIGJJUEOs=";
     installPhase = ''
       find dist \( -name '*.map' -o -name '*.d.ts' -o -name bundle-report.json \) -delete
@@ -31,7 +29,7 @@ let
   server = pkgs.buildGoModule {
     pname = "pancakeslicer-server";
     inherit version src;
-    sourceRoot = "${src.name}/server";
+    sourceRoot = "source/server";
     vendorHash = null;
     env.CGO_ENABLED = 0;
     ldflags = [
