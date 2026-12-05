@@ -1,0 +1,83 @@
+diff --git a/server/printer_feeds.json b/server/printer_feeds.json
+index e70a6a52..6060e651 100644
+--- a/server/printer_feeds.json
++++ b/server/printer_feeds.json
+@@ -2,7 +2,7 @@
+   "schema": 1,
+   "revision": 1,
+   "revisionAbout": "Raise revision on every change: a library saved under a higher revision was saved by a newer PancakeSlicer, which an older one reports when it opens it.",
+-  "about": "How each printer model is fed: its AMS unit, the unit's slots, how many units attach, and whether the external spool works beside them. exclusive: the external spool shares the AMS feed path, so a printer shows either the AMS slots or External. perNozzle: each nozzle has its own external spool beside the AMS units fed to it. Models not listed have no AMS: their slots are the ones the user adds.",
++  "about": "How each printer model is fed: its AMS unit, the unit's slots, how many units attach, and whether the external spool works beside them. exclusive: the external spool shares the AMS feed path, so a printer shows either the AMS slots or External. beside: one external spool is usable next to the AMS slots. perNozzle: each nozzle has its own external spool beside the AMS units fed to it. Models not listed have no AMS: their slots are the ones the user adds.",
+   "models": {
+     "Bambu Lab A1 mini": { "unit": "AMS lite", "slots": 4, "maxUnits": 1, "external": "exclusive" },
+     "Bambu Lab A1": { "unit": "AMS lite", "slots": 4, "maxUnits": 1, "external": "exclusive" },
+@@ -13,7 +13,7 @@
+     "Bambu Lab X1E": { "unit": "AMS", "slots": 4, "maxUnits": 4, "external": "exclusive" },
+     "Bambu Lab H2D": { "unit": "AMS", "slots": 4, "maxUnits": 4, "external": "perNozzle", "nozzles": ["Left", "Right"] },
+     "Bambu Lab H2D Pro": { "unit": "AMS", "slots": 4, "maxUnits": 4, "external": "perNozzle", "nozzles": ["Left", "Right"] },
+-    "Bambu Lab P2S": { "unit": "AMS", "slots": 4, "maxUnits": 4, "external": "exclusive" },
++    "Bambu Lab P2S": { "unit": "AMS", "slots": 4, "maxUnits": 4, "external": "beside" },
+     "Bambu Lab H2S": { "unit": "AMS", "slots": 4, "maxUnits": 4, "external": "exclusive" },
+     "Bambu Lab X2D": { "unit": "AMS", "slots": 4, "maxUnits": 4, "external": "perNozzle", "nozzles": ["Main", "Auxiliary"] },
+     "Bambu Lab H2C": { "unit": "AMS", "slots": 4, "maxUnits": 4, "external": "perNozzle", "nozzles": ["Left", "Right"] },
+diff --git a/server/upgrade_slot_identity.go b/server/upgrade_slot_identity.go
+index cf0e3b7d..233d56eb 100644
+--- a/server/upgrade_slot_identity.go
++++ b/server/upgrade_slot_identity.go
+@@ -121,7 +121,7 @@ func singleNozzleTrays(name string, p map[string]json.RawMessage, slots []map[st
+ 	if derived {
+ 		units = nil
+ 		extra := len(slots) - 1
+-		if feed.External != "perNozzle" {
++		if feed.External == "exclusive" {
+ 			extra = map[bool]int{true: len(slots), false: 0}[len(slots) > 1]
+ 		}
+ 		for range min(feed.MaxUnits, (max(0, extra)+feed.Slots-1)/feed.Slots) {
+@@ -133,14 +133,15 @@ func singleNozzleTrays(name string, p map[string]json.RawMessage, slots []map[st
+ 		for _, pos := range resolve.FeedPositions(feed, units) {
+ 			positions = append(positions, pos.Tray)
+ 		}
+-	} else if len(units) == 0 {
+-		positions = []string{"ext"}
+ 	} else {
+ 		for u := range units {
+ 			for s := 0; s < feed.Slots; s++ {
+ 				positions = append(positions, fmt.Sprintf("ams%d.%d", u, s))
+ 			}
+ 		}
++		if len(units) == 0 || feed.External == "beside" {
++			positions = append(positions, "ext")
++		}
+ 	}
+ 	held := map[string]bool{}
+ 	for _, s := range slots {
+diff --git a/web/src/printers/feeds.ts b/web/src/printers/feeds.ts
+index db73334e..0ff7578c 100644
+--- a/web/src/printers/feeds.ts
++++ b/web/src/printers/feeds.ts
+@@ -4,7 +4,7 @@ import { randomId } from '../random-id';
+ 
+ interface SlotSide { slots: readonly { tray?: string }[]; units?: FeedUnit[]; swap?: SwapMode }
+ 
+-export interface Feed { unit: string; slots: number; maxUnits: number; external: 'exclusive' | 'perNozzle'; nozzles?: string[] }
++export interface Feed { unit: string; slots: number; maxUnits: number; external: 'exclusive' | 'beside' | 'perNozzle'; nozzles?: string[] }
+ export interface FeedUnit { nozzle: number }
+ export interface SlotPosition { tray: string; label: string; group?: string }
+ 
+@@ -13,7 +13,7 @@ export const feedOf = (model: string | undefined): Feed | undefined => model ? (
+ export function unitsOf(feed: Feed, setup: Pick<SlotSide, 'units' | 'slots'>): FeedUnit[] {
+   if (setup.units) return setup.units;
+   const externals = feed.external === 'perNozzle' ? feed.nozzles?.length ?? 1 : 1;
+-  const extra = feed.external === 'perNozzle' ? setup.slots.length - externals : setup.slots.length > 1 ? setup.slots.length : 0;
++  const extra = feed.external !== 'exclusive' ? setup.slots.length - externals : setup.slots.length > 1 ? setup.slots.length : 0;
+   return Array.from({ length: Math.min(feed.maxUnits, Math.ceil(Math.max(0, extra) / feed.slots)) }, () => ({ nozzle: 0 }));
+ }
+ 
+@@ -21,6 +21,7 @@ export function slotPositions(feed: Feed, units: FeedUnit[]): SlotPosition[] {
+   let n = 0;
+   const amsSlots = (unit: number) => Array.from({ length: feed.slots }, (_, s): SlotPosition => ({ tray: `ams${unit}.${s}`, label: `Slot ${++n}` }));
+   if (feed.external === 'exclusive') return units.length ? units.flatMap((_, u) => amsSlots(u)) : [{ tray: 'ext', label: 'External' }];
++  if (feed.external === 'beside') return [...units.flatMap((_, u) => amsSlots(u)), { tray: 'ext', label: 'External' }];
+   const names = feed.nozzles ?? [''], fed = (nozzle: number) => units.some((unit) => unit.nozzle === nozzle);
+   const order = names.map((_, nozzle) => nozzle).sort((a, b) => Number(fed(b)) - Number(fed(a)) || a - b);
+   return order.flatMap((nozzle) => [
