@@ -25,6 +25,12 @@ in
       VISUAL = "vim";
     };
 
+    profileExtra = lib.optionalString pkgs.stdenv.isDarwin ''
+      if [[ -r ~/.orbstack/shell/init.zsh ]]; then
+        source ~/.orbstack/shell/init.zsh
+      fi
+    '';
+
     plugins = [
       {
         name = "powerlevel10k";
