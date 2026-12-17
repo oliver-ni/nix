@@ -11,6 +11,7 @@
 
     rustup
     nixfmt
+    nixd
     _1password-cli
 
     comma-with-db
