@@ -30,7 +30,7 @@
 
   # /var holds the services' hand-set state (the arrs' databases, Seerr,
   # Jellyfin, Komga, Kanidm) on the single NVMe, and their own backups sit
-  # beside it. Snapshot it daily and replicate the snapshots to the mirrored
+  # beside it. Snapshot it daily and replicate the snapshots to the RAIDZ1
   # HDD pool, so a dead NVMe or a bad change can be rolled back. Still the
   # same box: it is not an off-site copy.
   services.sanoid = {
