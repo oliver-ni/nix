@@ -84,7 +84,7 @@ in
   environment.systemPackages = [ invite ];
 
   services.kanidm = {
-    package = pkgs.kanidm_1_11.withSecretProvisioning;
+    package = pkgs.kanidm_1_12.withSecretProvisioning;
 
     # Kanidm insists on terminating TLS itself, so it gets a self-signed
     # certificate on loopback (kanidm-tls below) and Caddy fronts it at
