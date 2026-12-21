@@ -8,7 +8,7 @@ let
   # qBittorrent reports paths under remoteDownloads; the arrs' remote path
   # mapping rewrites them to localDownloads.
   remoteDownloads = "/home/${user}/files";
-  localDownloads = "/zfs78/media/torrents/seedbox";
+  localDownloads = "/tank/media/torrents/seedbox";
   qbittorrent = "https://qbittorrent.freedgiraffe.box.ca";
 
   # Published on the Whatbox slot page.

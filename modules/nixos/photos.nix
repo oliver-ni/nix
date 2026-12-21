@@ -19,7 +19,7 @@
       };
 
       photos = {
-        path = "/zfs78/photos";
+        path = "/tank/photos";
         "guest ok" = "yes";
         "guest only" = "yes";
         "read only" = "yes";
@@ -27,7 +27,7 @@
     };
   };
 
-  systemd.services.samba-smbd.unitConfig.RequiresMountsFor = [ "/zfs78/photos" ];
+  systemd.services.samba-smbd.unitConfig.RequiresMountsFor = [ "/tank/photos" ];
 
   networking.firewall = {
     extraCommands = ''

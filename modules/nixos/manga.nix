@@ -63,7 +63,7 @@ in
     settings.server = {
       ip = "127.0.0.1";
       port = 4567;
-      downloadsPath = "/zfs78/media/manga";
+      downloadsPath = "/tank/media/manga";
       downloadAsCbz = true;
       autoDownloadNewChapters = true;
       # Nobody reads in Suwayomi (Komga is the reader), so every title counts
@@ -77,7 +77,7 @@ in
   };
 
   # Libraries, users and scan schedules are Komga's own state (set in its UI);
-  # the library root is /zfs78/media/manga/mangas, Suwayomi's
+  # the library root is /tank/media/manga/mangas, Suwayomi's
   # <source>/<title>/<chapter>.cbz tree.
   services.komga = {
     enable = true;
@@ -178,7 +178,7 @@ in
   };
 
   systemd.tmpfiles.rules = [
-    "d /zfs78/media/manga 2775 root media -"
-    "d /zfs78/media/manga/mangas 2775 root media -"
+    "d /tank/media/manga 2775 root media -"
+    "d /tank/media/manga/mangas 2775 root media -"
   ];
 }

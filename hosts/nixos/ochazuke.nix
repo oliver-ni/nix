@@ -26,7 +26,7 @@
     efi.canTouchEfiVariables = true;
   };
 
-  boot.zfs.extraPools = [ "zfs78" ];
+  boot.zfs.extraPools = [ "tank" ];
 
   # /var holds the services' hand-set state (the arrs' databases, Seerr,
   # Jellyfin, Komga, Kanidm) on the single NVMe, and their own backups sit
@@ -43,7 +43,7 @@
       monthly = 0;
       yearly = 0;
     };
-    datasets."zfs78/var-backup" = {
+    datasets."tank/var-backup" = {
       autosnap = false;
       autoprune = true;
       hourly = 0;
@@ -56,7 +56,7 @@
   services.syncoid = {
     enable = true;
     commands."nixos/var" = {
-      target = "zfs78/var-backup";
+      target = "tank/var-backup";
       extraArgs = [ "--no-sync-snap" ];
       recvOptions = "o mountpoint=none";
     };

@@ -6,7 +6,7 @@
 }:
 
 let
-  mediaDir = "/zfs78/media";
+  mediaDir = "/tank/media";
   group = "media";
 
   # The *arr services take their API key via an environment variable, but the
