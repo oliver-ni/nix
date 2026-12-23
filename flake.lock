@@ -76,11 +76,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797990999,
-        "narHash": "sha256-Yw7GfyvEbZdqCxN9P2OU3Jp0mT+ALUbW73Q60jcDfI4=",
+        "lastModified": 1798004306,
+        "narHash": "sha256-tWEUoHS6q4x1CMhC6VVGWjjmtcvE850BIcrvISEw2Io=",
         "owner": "oliver-ni",
         "repo": "jellyfin-client",
-        "rev": "22f060a5a35ab8b53b47e246c22ad7d1d4f87a56",
+        "rev": "8c40c33d2e9419484be2d58d4e8138c13d3660b2",
         "type": "github"
       },
       "original": {
