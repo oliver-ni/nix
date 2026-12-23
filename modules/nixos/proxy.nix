@@ -76,7 +76,24 @@ in
 
           @komga host komga.${domain}
           handle @komga {
-            reverse_proxy localhost:25600
+            # Komga always finishes OIDC at its own root (or /login on failure).
+            # Mark only client-initiated flows so its native UI keeps working.
+            handle /client-login {
+              header Set-Cookie "__Host-komga-client-login=1; Path=/; Max-Age=600; Secure; HttpOnly; SameSite=Lax"
+              redir * /oauth2/authorization/ochazuke 302
+            }
+            @clientReturn {
+              path / /login
+              query server_redirect=Y
+              header Cookie *__Host-komga-client-login=1*
+            }
+            handle @clientReturn {
+              header Set-Cookie "__Host-komga-client-login=; Path=/; Max-Age=0; Secure; HttpOnly; SameSite=Lax"
+              redir https://${domain}/read/auth 302
+            }
+            handle {
+              reverse_proxy localhost:25600
+            }
           }
 
           # oauth2-proxy (pancakeslicer.nix) puts the Kanidm login in front.
