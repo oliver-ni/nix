@@ -11,12 +11,10 @@ let
   port = 8443;
   tlsDir = "/var/lib/kanidm/tls";
 
-  # Every helper talks to Kanidm on loopback as idm_admin; `read` is how it
-  # gets at the password file (plain `cat` as root, `sudo cat` for a person).
+  # `read` is how a helper gets at the password file (plain `cat` as root,
+  # `sudo cat` for a person).
   loginAsIdmAdmin = read: ''
     export KANIDM_NAME=idm_admin
-    export KANIDM_URL=https://localhost:${toString port}
-    export KANIDM_ACCEPT_INVALID_CERTS=true
     KANIDM_PASSWORD=$(${read} ${config.age.secrets.kanidm-idm-admin-password.path})
     export KANIDM_PASSWORD
     kanidm login
@@ -33,6 +31,9 @@ let
       export HOME
       HOME=$(mktemp -d)
       trap 'rm -rf "$HOME"' EXIT
+      # On loopback: this runs while the server starts, maybe before Caddy.
+      export KANIDM_URL=https://localhost:${toString port}
+      export KANIDM_ACCEPT_INVALID_CERTS=true
       ${loginAsIdmAdmin "cat"}
       kanidm group account-policy credential-type-minimum idm_all_persons any
     '';
@@ -40,7 +41,8 @@ let
 
   # Creates a person, puts them in the group the OAuth2 clients admit, and
   # prints a one-time link where they set their own password or passkey. Komga
-  # matches people by mail, so give the real address when it is known.
+  # matches people by mail, so give the real address when it is known. The link
+  # is built from the URL the CLI talks to, hence the public one.
   invite = pkgs.writeShellApplication {
     name = "ochazuke-invite";
     runtimeInputs = [ config.services.kanidm.package ];
@@ -53,6 +55,7 @@ let
       display=''${2:-$1}
       mail=''${3:-$1@${domain}}
 
+      export KANIDM_URL=${origin}
       ${loginAsIdmAdmin "sudo cat"}
       kanidm person create "$name" "$display"
       kanidm person update "$name" --mail "$mail"
