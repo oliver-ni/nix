@@ -79,6 +79,14 @@ in
             reverse_proxy localhost:25600
           }
 
+          # Until Immich has an admin, its sign-up endpoint makes one of any
+          # visitor.
+          @photos host photos.${domain}
+          handle @photos {
+            respond /api/auth/admin-sign-up* 404
+            reverse_proxy localhost:2283
+          }
+
           # oauth2-proxy (pancakeslicer.nix) puts the Kanidm login in front.
           @slicer host slicer.${domain}
           handle @slicer {

@@ -162,6 +162,25 @@ in
           ];
         };
 
+        # Immich (immich.nix) additionally refuses anyone it has no account for.
+        # The app.immich URL is the phone app's.
+        immich = {
+          displayName = "Photos";
+          originUrl = [
+            "https://photos.${domain}/auth/login"
+            "https://photos.${domain}/user-settings"
+            "app.immich:///oauth-callback"
+          ];
+          originLanding = "https://photos.${domain}";
+          public = true;
+          preferShortUsername = true;
+          scopeMaps.ochazuke_admins = [
+            "openid"
+            "profile"
+            "email"
+          ];
+        };
+
         # oauth2-proxy in front of PancakeSlicer (pancakeslicer.nix). Admins
         # only: whoever gets in can start prints.
         slicer = {
