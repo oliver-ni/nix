@@ -8,27 +8,27 @@
 let
   domain = "ochazuke.org";
 
-  # Admin UIs reachable only from the tailnet, at <name>.${domain}. Their DNS
-  # records point at ochazuke's Tailscale address, so public resolvers hand
-  # out an IP nobody outside the tailnet can reach; the remote_ip check is the
-  # second lock.
-  tailnetOnly = {
+  # Admin UIs reachable only over Tailscale or WireGuard, at <name>.${domain}.
+  # Their DNS records point at ochazuke's Tailscale address (WireGuard clients
+  # route it too), so public resolvers hand out an IP nobody else can reach;
+  # the remote_ip check is the second lock.
+  vpnOnly = {
     sonarr = 8989;
     radarr = 7878;
     prowlarr = 9696;
     suwayomi = 4567;
     ha = 8123;
   };
-  tailnetHosts = lib.concatStringsSep "\n" (
+  vpnHosts = lib.concatStringsSep "\n" (
     lib.mapAttrsToList (name: port: ''
       @${name} host ${name}.${domain}
       handle @${name} {
-        handle @tailnet {
+        handle @vpn {
           reverse_proxy localhost:${toString port}
         }
         respond 404
       }
-    '') tailnetOnly
+    '') vpnOnly
   );
 in
 {
@@ -65,14 +65,14 @@ in
             resolvers 1.1.1.1
           }
 
-          @tailnet remote_ip 100.64.0.0/10 fd7a:115c:a1e0::/48
+          @vpn remote_ip 100.64.0.0/10 fd7a:115c:a1e0::/48 10.100.0.0/24
 
           @jellyfin host jellyfin.${domain}
           handle @jellyfin {
             reverse_proxy localhost:8096
           }
 
-          ${tailnetHosts}
+          ${vpnHosts}
 
           @komga host komga.${domain}
           handle @komga {
