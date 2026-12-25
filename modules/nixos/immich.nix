@@ -18,6 +18,7 @@ in
     settings = {
       server.externalDomain = "https://photos.${domain}";
       passwordLogin.enabled = false;
+      passkey.enabled = false;
 
       # Kanidm's `immich` client (kanidm.nix). Nobody is registered on sign-in:
       # only accounts that already exist in Immich, matched by mail, get in.
