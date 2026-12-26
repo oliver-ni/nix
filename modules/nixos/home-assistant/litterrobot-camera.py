@@ -10,6 +10,7 @@ from typing import Any, override
 
 from aiohttp import web
 from go2rtc_client import Go2RtcRestClient
+from go2rtc_client.exceptions import Go2RtcClientError
 
 from pylitterbot import LitterRobot5
 from pylitterbot.camera import CameraSession, CameraSignalingRelay
@@ -180,24 +181,34 @@ class LitterRobotCamera(LitterRobotEntity[LitterRobot5], Camera):
         self._public_ip: str | None = None
         self._whep_token = secrets.token_urlsafe(24)
         self._stream_name = f"litterrobot_{robot.serial}"
+        self._registered = False
 
     @override
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         await self._async_refresh_ice_servers()
         self.hass.data[_CAMERAS][self._whep_token] = self
-        if go2rtc := self.hass.data.get(HassKey("go2rtc")):
-            source = (
-                f"webrtc:http://127.0.0.1:{self.hass.http.server_port}"
-                f"/api/litterrobot/whep/{self._whep_token}"
-            )
-            await Go2RtcRestClient(go2rtc.session, go2rtc.url).streams.add(
-                self._stream_name, source
-            )
 
     @override
     async def stream_source(self) -> str | None:
         """Return the go2rtc RTSP restream, used by HomeKit and recordings."""
+        # Registered here, not at startup, so go2rtc being down then costs a
+        # failed snapshot and not the entity. go2rtc keeps it across restarts.
+        if not self._registered:
+            if not (go2rtc := self.hass.data.get(HassKey("go2rtc"))):
+                return None
+            source = (
+                f"webrtc:http://127.0.0.1:{self.hass.http.server_port}"
+                f"/api/litterrobot/whep/{self._whep_token}"
+            )
+            try:
+                await Go2RtcRestClient(go2rtc.session, go2rtc.url).streams.add(
+                    self._stream_name, source
+                )
+            except Go2RtcClientError as ex:
+                _LOGGER.warning("Could not add %s to go2rtc: %r", self.name, ex)
+                return None
+            self._registered = True
         return f"{GO2RTC_RTSP_URL}/{self._stream_name}"
 
     async def async_whep_answer(self, offer_sdp: str) -> str:

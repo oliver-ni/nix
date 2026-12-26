@@ -190,5 +190,9 @@ in
   };
 
   # The three integrations cut and join their recorded clips with ffmpeg.
-  systemd.services.home-assistant.path = [ pkgs.ffmpeg-headless ];
+  systemd.services.home-assistant = {
+    path = [ pkgs.ffmpeg-headless ];
+    wants = [ "go2rtc.service" ];
+    after = [ "go2rtc.service" ];
+  };
 }
