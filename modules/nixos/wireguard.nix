@@ -17,8 +17,14 @@ in
       listenPort = port;
       privateKeyFile = config.age.secrets.wireguard-private-key.path;
 
-      # One per device: { name = "phone"; publicKey = "…"; allowedIPs = [ "10.100.0.2/32" ]; }
-      peers = [ ];
+      # One per device, each with the next free address.
+      peers = [
+        {
+          name = "laptop";
+          publicKey = "TdeyhYlreGl/tWmydG6bLHrPszh/ZEOtvY69F7AaowY=";
+          allowedIPs = [ "10.100.0.2/32" ];
+        }
+      ];
     };
 
     firewall = {
