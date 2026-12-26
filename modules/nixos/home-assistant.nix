@@ -1,4 +1,116 @@
-{ ... }:
+{ pkgs, ... }:
+
+let
+  python3Packages = pkgs.home-assistant.python3Packages;
+
+  sdp-transform = python3Packages.buildPythonPackage rec {
+    pname = "sdp-transform";
+    version = "1.1.0";
+    pyproject = true;
+
+    src = pkgs.fetchPypi {
+      pname = "sdp_transform";
+      inherit version;
+      hash = "sha256-Qi4JdTqFUJbrkVuIZ2CP8Koaw6x548nHWPbs/eFUiq0=";
+    };
+
+    build-system = [ python3Packages.poetry-core ];
+    pythonImportsCheck = [ "sdp_transform" ];
+  };
+
+  pypetkitapi = python3Packages.buildPythonPackage rec {
+    pname = "pypetkitapi";
+    version = "1.31.3";
+    pyproject = true;
+
+    src = pkgs.fetchPypi {
+      inherit pname version;
+      hash = "sha256-MubBDX11kNZJz9LZYCsDXdHOGY7diCr1awM/FcWbgKw=";
+    };
+
+    build-system = [ python3Packages.hatchling ];
+    dependencies = with python3Packages; [
+      aiofiles
+      aiohttp
+      m3u8
+      pycryptodome
+      pydantic
+      tenacity
+    ];
+    pythonRelaxDeps = true;
+    pythonImportsCheck = [ "pypetkitapi" ];
+  };
+
+  # Eversweet Ultra fountain: status, controls, live camera (Agora, re-served
+  # through HA's go2rtc) and recorded clips under Media.
+  petkit = pkgs.buildHomeAssistantComponent rec {
+    owner = "Jezza34000";
+    domain = "petkit";
+    version = "1.30.1";
+
+    src = pkgs.fetchFromGitHub {
+      inherit owner;
+      repo = "homeassistant_petkit";
+      tag = version;
+      hash = "sha256-QQO1TiU2k8k5vxg9V/l8d3Ld2emvGhFQqpLUrkrE+dQ=";
+    };
+
+    dependencies = [
+      pypetkitapi
+      sdp-transform
+    ]
+    ++ (with python3Packages; [
+      aiofiles
+      paho-mqtt
+      websockets
+    ]);
+    ignoreVersionRequirement = [ "websockets" ];
+  };
+
+  # Granary 2 Vision feeder: status and controls from the community
+  # integration, plus an archive of its recorded clips under Media. The live
+  # camera needs the integration's own go2rtc build and is not set up here.
+  petlibro = pkgs.buildHomeAssistantComponent rec {
+    owner = "jjjonesjr33";
+    domain = "petlibro";
+    version = "1.4";
+
+    src = pkgs.fetchFromGitHub {
+      inherit owner;
+      repo = "petlibro";
+      tag = "v${version}";
+      hash = "sha256-5lN53VaaMdk2/Iu9+myq3jskfEXlj8RAJvHnezdiCaY=";
+    };
+
+    patches = [ ./home-assistant/petlibro.patch ];
+    postPatch = "cp ${./home-assistant/petlibro-clips.py} custom_components/petlibro/clips.py";
+  };
+
+  # Core's Whisker integration has no camera platform. This is core's
+  # component, as shipped with the pinned Home Assistant, plus a live camera
+  # and a clip archive for the Litter-Robot 5 Pro; as a custom component it
+  # shadows the built-in one.
+  litterrobot = pkgs.buildHomeAssistantComponent {
+    owner = "home-assistant";
+    domain = "litterrobot";
+    version = "${pkgs.home-assistant.version}-camera";
+
+    src = pkgs.runCommand "litterrobot-camera-src" { } ''
+      mkdir -p $out/custom_components
+      cp -r ${pkgs.home-assistant.src}/homeassistant/components/litterrobot $out/custom_components/
+      chmod -R u+w $out
+      cd $out/custom_components/litterrobot
+      cp ${./home-assistant/litterrobot-camera.py} camera.py
+      cp ${./home-assistant/litterrobot-clips.py} clips.py
+      substituteInPlace __init__.py \
+        --replace-fail "Platform.BUTTON," "Platform.BUTTON, Platform.CAMERA,"
+      ${pkgs.jq}/bin/jq '.version = "${pkgs.home-assistant.version}-camera" | .dependencies = ["ffmpeg", "http"]' manifest.json > m && mv m manifest.json
+    '';
+
+    dependencies = [ python3Packages.pylitterbot ];
+    ignoreVersionRequirement = [ "pylitterbot" ];
+  };
+in
 
 {
   services.home-assistant = {
@@ -6,7 +118,15 @@
     extraComponents = [
       "aranet"
       "default_config"
+      "ffmpeg"
+      "go2rtc"
       "met"
+      "stream"
+    ];
+    customComponents = [
+      litterrobot
+      petkit
+      petlibro
     ];
 
     # Nix owns configuration.yaml; automations, scenes, and scripts stay in
@@ -20,6 +140,16 @@
       automation = "!include automations.yaml";
       script = "!include scripts.yaml";
       scene = "!include scenes.yaml";
+
+      # One page with the litter box, fountain and feeder: cameras, status
+      # and controls. Their recordings are under Media.
+      lovelace.dashboards.pets-dashboard = {
+        mode = "yaml";
+        title = "Pets";
+        icon = "mdi:cat";
+        show_in_sidebar = true;
+        filename = "${./home-assistant/pets-dashboard.yaml}";
+      };
       http = {
         use_x_forwarded_for = true;
         trusted_proxies = [
@@ -29,4 +159,7 @@
       };
     };
   };
+
+  # The three integrations cut and join their recorded clips with ffmpeg.
+  systemd.services.home-assistant.path = [ pkgs.ffmpeg-headless ];
 }

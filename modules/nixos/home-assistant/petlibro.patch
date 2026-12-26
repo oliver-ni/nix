@@ -1,0 +1,34 @@
+diff -ru a/custom_components/petlibro/camera.py b/custom_components/petlibro/camera.py
+--- a/custom_components/petlibro/camera.py	2026-12-26 14:26:56.082625587 +0000
++++ b/custom_components/petlibro/camera.py	2026-12-26 14:26:56.089625588 +0000
+@@ -22,6 +22,7 @@
+ from homeassistant.helpers.aiohttp_client import async_get_clientsession
+ from homeassistant.helpers.entity_platform import AddEntitiesCallback
+ 
++from .clips import async_archive_clips
+ from .const import CONF_CAMERA_HOST, CONF_CAMERA_STREAM_URL, DOMAIN, IntegrationSetting
+ from .devices.feeders.granary_smart_camera_feeder import GranarySmartCameraFeeder
+ from .entity import PetLibroEntity, PetLibroEntityDescription
+@@ -124,6 +125,11 @@
+     if not feeders:
+         return
+ 
++    for device in feeders:
++        entry.async_create_background_task(
++            hass, async_archive_clips(hass, device), "petlibro clip archive"
++        )
++
+     stream_url = (entry.options.get(CONF_CAMERA_STREAM_URL) or "").strip() or None
+     host = (entry.options.get(CONF_CAMERA_HOST) or "").strip() or None
+     enabled = entry.options.get(IntegrationSetting.CAMERA_STREAM, IntegrationSetting.CAMERA_STREAM.default)
+diff -ru a/custom_components/petlibro/manifest.json b/custom_components/petlibro/manifest.json
+--- a/custom_components/petlibro/manifest.json	2026-12-26 14:26:56.083625587 +0000
++++ b/custom_components/petlibro/manifest.json	2026-12-26 14:26:56.091625589 +0000
+@@ -6,6 +6,7 @@
+     "@jjjonesjr33"
+   ],
+   "config_flow": true,
++  "dependencies": ["ffmpeg"],
+   "documentation": "https://github.com/jjjonesjr33/petlibro",
+   "integration_type": "hub",
+   "iot_class": "cloud_polling",
