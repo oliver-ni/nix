@@ -14,6 +14,7 @@
     ../../modules/nixos/proxy.nix
     ../../modules/nixos/seedbox.nix
     ../../modules/nixos/tailscale.nix
+    ../../modules/nixos/wireguard.nix
     ../../modules/nixos/zfs.nix
   ];
 

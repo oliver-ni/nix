@@ -20,4 +20,5 @@ in
   "seedbox-qbittorrent-auth.age".publicKeys = keys;
   "komga-komf-password.age".publicKeys = keys;
   "komga-requests-password.age".publicKeys = keys;
+  "wireguard-private-key.age".publicKeys = keys;
 }

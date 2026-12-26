@@ -10,7 +10,7 @@
       global = {
         "map to guest" = "Bad User";
         "smb ports" = "445";
-        "hosts allow" = "127.0.0.1 ::1 192.168.1.0/24 100.64.0.0/10 fd7a:115c:a1e0::/48";
+        "hosts allow" = "127.0.0.1 ::1 192.168.1.0/24 100.64.0.0/10 fd7a:115c:a1e0::/48 10.100.0.0/24";
         "hosts deny" = "ALL";
         "load printers" = "no";
         "disable spoolss" = "yes";
