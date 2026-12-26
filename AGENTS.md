@@ -80,7 +80,7 @@ Operational notes for the media box. Each module's comments say what it does; th
 ## UniFi VPN
 
 - The UniFi router's WireGuard server (`192.168.2.0/24`) covers devices that aren't on Tailscale; clients are managed in UniFi, not Nix. `proxy.nix` (admin UIs) and `photos.nix` (Samba and its firewall rule) allow that subnet.
-- Admin UI hostnames resolve to `100.68.129.57`, so the router needs a static route for `100.68.129.57/32` with next hop `192.168.1.49`, and a client's `AllowedIPs` must cover both addresses.
+- The router's DNS answers `*.ochazuke.org` with `192.168.1.49` (set in UniFi), so VPN clients reach the admin UIs without a route to `100.68.129.57`, as long as they use the router for DNS (`192.168.2.1`) and their `AllowedIPs` cover it and `192.168.1.49`. Sonarr, Radarr, Prowlarr and Suwayomi have no login, so the LAN itself is not in `@vpn`.
 
 ## Photos
 

@@ -9,9 +9,10 @@ let
   domain = "ochazuke.org";
 
   # Admin UIs reachable only over Tailscale or the UniFi router's VPN, at
-  # <name>.${domain}. Their DNS records point at ochazuke's Tailscale address
-  # (the router has a static route to it), so public resolvers hand out an IP
-  # the internet can't reach; the remote_ip check is the second lock.
+  # <name>.${domain}. Public DNS points them at ochazuke's Tailscale address,
+  # which the internet can't reach; the router's own DNS answers with the LAN
+  # address, which its VPN clients use. Most have no login, so the remote_ip
+  # check keeps the rest of the LAN out.
   vpnOnly = {
     sonarr = 8989;
     radarr = 7878;
