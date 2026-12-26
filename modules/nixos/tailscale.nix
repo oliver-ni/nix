@@ -1,7 +1,7 @@
 { config, ... }:
 
 # The tailnet is trusted like the LAN. Admin UIs are reached through Caddy's
-# tailnet-only hostnames in proxy.nix; the services themselves bind loopback.
+# VPN-only hostnames in proxy.nix; the services themselves bind loopback.
 {
   services.tailscale = {
     enable = true;

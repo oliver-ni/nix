@@ -38,7 +38,7 @@ in
   # Mihon's source extensions server-side, tracks the library, downloads new
   # chapters on its update schedule and has its own (single-user, login-less)
   # reader, so it binds to loopback and is reached only through Caddy's
-  # tailnet-only hostname. Komga is the sharing side: it serves the CBZs
+  # VPN-only hostname. Komga is the sharing side: it serves the CBZs
   # Suwayomi writes with per-user accounts, read progress, a web reader and
   # OPDS, publicly at komga.<domain>; Komf below fills in its metadata.
   # Chapters land on the pool; all three databases stay under /var/lib.
