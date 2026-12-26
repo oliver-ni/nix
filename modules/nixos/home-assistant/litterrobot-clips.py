@@ -81,10 +81,13 @@ async def async_archive_clips(hass: HomeAssistant, robot: LitterRobot5) -> None:
     base = hass.config.media_dirs.get("local") or hass.config.path("media")
     root = os.path.join(base, "litterrobot", slugify(robot.name))
     client = robot.get_camera_client()
+    # Read the whole list until one pass has archived it, so a backlog longer
+    # than LIMIT (first start, or after downtime) is not left to expire.
+    limit: int | None = None
     while True:
         try:
             clips = await client.get_videos(
-                limit=LIMIT, timezone=hass.config.time_zone
+                limit=limit, timezone=hass.config.time_zone
             )
             for clip in clips:
                 if not clip.id or clip.created_at is None:
@@ -100,6 +103,8 @@ async def async_archive_clips(hass: HomeAssistant, robot: LitterRobot5) -> None:
                 if chunks := await client.fetch_video_chunks(clip.id):
                     await _async_join(hass, chunks, target)
             await hass.async_add_executor_job(_prune, root)
+            limit = LIMIT
         except Exception as err:  # noqa: BLE001 - keep polling whatever the cloud does
+            limit = None
             _LOGGER.warning("Clip archive for %s failed: %s", robot.name, err)
         await asyncio.sleep(INTERVAL.total_seconds())
