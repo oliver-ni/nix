@@ -1,4 +1,9 @@
-{ pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 let
   python3Packages = pkgs.home-assistant.python3Packages;
@@ -141,6 +146,9 @@ in
       script = "!include scripts.yaml";
       scene = "!include scenes.yaml";
 
+      # Home Assistant only runs its own go2rtc in its container images.
+      go2rtc.url = "http://127.0.0.1:11984";
+
       # One page with the litter box, fountain and feeder: cameras, status
       # and controls. Their recordings are under Media.
       lovelace.dashboards.pets-dashboard = {
@@ -156,6 +164,27 @@ in
           "127.0.0.1"
           "::1"
         ];
+      };
+    };
+  };
+
+  # Relays the litter box and fountain cameras: WebRTC to browsers on 18555,
+  # RTSP on loopback for snapshots. Ports as in Home Assistant's own go2rtc.
+  # go2rtc saves streams added over its API to the first config file and
+  # rejects the request when it cannot, so that one lives in the state dir.
+  systemd.services.go2rtc.serviceConfig.ExecStart = lib.mkForce (
+    "${lib.getExe config.services.go2rtc.package} -config /var/lib/go2rtc/streams.yaml"
+    + " -config ${(pkgs.formats.yaml { }).generate "go2rtc.yaml" config.services.go2rtc.settings}"
+  );
+
+  services.go2rtc = {
+    enable = true;
+    settings = {
+      api.listen = "127.0.0.1:11984";
+      rtsp.listen = "127.0.0.1:18554";
+      webrtc = {
+        listen = ":18555/tcp";
+        ice_servers = [ ];
       };
     };
   };
