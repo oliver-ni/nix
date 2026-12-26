@@ -10,7 +10,7 @@
       global = {
         "map to guest" = "Bad User";
         "smb ports" = "445";
-        "hosts allow" = "127.0.0.1 ::1 192.168.1.0/24 100.64.0.0/10 fd7a:115c:a1e0::/48 10.100.0.0/24";
+        "hosts allow" = "127.0.0.1 ::1 192.168.1.0/24 192.168.2.0/24 100.64.0.0/10 fd7a:115c:a1e0::/48";
         "hosts deny" = "ALL";
         "load printers" = "no";
         "disable spoolss" = "yes";
@@ -31,10 +31,10 @@
 
   networking.firewall = {
     extraCommands = ''
-      iptables -I nixos-fw -i enp4s0 -s 192.168.1.0/24 -p tcp --dport 445 -j nixos-fw-accept
+      iptables -I nixos-fw -i enp4s0 -s 192.168.1.0/24,192.168.2.0/24 -p tcp --dport 445 -j nixos-fw-accept
     '';
     extraStopCommands = ''
-      iptables -D nixos-fw -i enp4s0 -s 192.168.1.0/24 -p tcp --dport 445 -j nixos-fw-accept 2>/dev/null || true
+      iptables -D nixos-fw -i enp4s0 -s 192.168.1.0/24,192.168.2.0/24 -p tcp --dport 445 -j nixos-fw-accept 2>/dev/null || true
     '';
   };
 }

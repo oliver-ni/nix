@@ -40,7 +40,7 @@ let
 in
 {
   # The arrs run without their own login, so they bind to loopback and are
-  # reached only through Caddy's tailnet-only hostnames.
+  # reached only through Caddy's VPN-only hostnames.
   users = {
     groups.${group} = { };
     users.oliver.extraGroups = [ group ];
