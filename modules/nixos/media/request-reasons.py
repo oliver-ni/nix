@@ -2,13 +2,13 @@
 
 Neither app keeps why it rejected a release: the decisions of a search only go to its debug
 log (on by default), which rolls over. This reads those logs through the apps' API, so it
-never causes a search, and keeps the latest run of each search in OUTPUT:
+never causes a search, and keeps the latest searches in OUTPUT, with the apps' own ids:
 
-  {"tv": {<Sonarr series id>: {"S02E05 (17)": {"at": <time>, "episodes": [<Sonarr episode ids>],
-     "releases": [{"title": "...", "rejections": ["WEBDL-720p is not wanted in profile"]}]}}},
-   "movie": {<Radarr movie id>: {"at": <time>, "releases": [...]}}}
+  [{"app": "sonarr", "seriesId": 12, "episodeIds": [345, 346], "at": <time>,
+    "releases": [{"title": "...", "rejections": ["WEBDL-720p is not wanted in profile"]}]},
+   {"app": "radarr", "movieId": 7, "at": <time>, "releases": [...]}]
 
-A season is searched as "S02". A release without rejections was accepted.
+A release without rejections was accepted.
 """
 
 import json
@@ -16,7 +16,7 @@ import os
 import re
 import sys
 from collections import Counter
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.request import Request, urlopen
 
@@ -26,14 +26,19 @@ CREDENTIALS = Path(os.environ["CREDENTIALS_DIRECTORY"])
 
 LINE = re.compile(r"(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d)\|\w+\|(\w+)\|(.*)")
 SEARCH = re.compile(r"Total of \d+ reports were found for \[(.*)\] from (\d+) indexers")
-EPISODES = re.compile(r"(.*) : (S(\d+)(?:E(\d+).*)?)")
+EPISODES = re.compile(r"(.*) : S(\d+)(?:E(\d+).*)?")
 DECISION = re.compile(r"Release '(.*)' from '.*?' (?:accepted|rejected for the following reasons: (.*))")
 REJECTION = re.compile(r"(?:^|, )\[(?:Permanent|Temporary)\] ")
 
 
+def utc(time):
+    """`time`, in the server's zone unless it names one, so that times sort as text."""
+    return datetime.fromisoformat(time).astimezone(UTC).isoformat(timespec="milliseconds")
+
+
 def searches(lines):
-    """The latest run of each search in the logs, by what was searched for."""
-    found = {}
+    """What was searched for in the logs, when, and the releases it found."""
+    found = []
     pending = releases = None
     for line in lines:
         if not (m := LINE.match(line)):
@@ -44,14 +49,14 @@ def searches(lines):
             # sync during the wait isn't taken for the search.
             releases = None
             # With every indexer switched off or backed off, nothing was looked for.
-            pending = (s[1], datetime.fromisoformat(m[1]).astimezone()) if s[2] != "0" else None
+            pending = (s[1], utc(m[1])) if s[2] != "0" else None
         elif logger == "DownloadDecisionMaker":
             if message == "No results found" or message.startswith("Processing ") and message.endswith(" releases"):
                 # Without a search before it, this is an RSS sync.
                 releases = None
                 if pending:
                     releases = []
-                    found[pending[0]] = {"at": pending[1].isoformat(), "releases": releases}
+                    found.append((*pending, releases))
                     pending = None
             elif releases is not None and (d := DECISION.match(message)):
                 releases.append({"title": d[1], "rejections": [r for r in REJECTION.split(d[2] or "") if r]})
@@ -71,7 +76,7 @@ class Arr:
         """Title -> id, without titles that two entries share: the log can't tell them apart."""
         entries = json.loads(self.get(path))
         count = Counter(e["title"] for e in entries)
-        return {e["title"]: str(e["id"]) for e in entries if count[e["title"]] == 1}
+        return {e["title"]: e["id"] for e in entries if count[e["title"]] == 1}
 
     def searches(self):
         files = [f for f in json.loads(self.get("log/file")) if ".debug" in f["filename"]]
@@ -81,21 +86,25 @@ class Arr:
 
 def films(arr):
     ids = arr.ids("movie")
-    return {ids[title]: search for title, search in arr.searches().items() if title in ids}
+    return [
+        {"app": "radarr", "movieId": ids[title], "at": at, "releases": releases}
+        for title, at, releases in arr.searches()
+        if title in ids
+    ]
 
 
 def shows(arr):
     ids = arr.ids("series")
-    out = {}
+    out = []
     episodes = {}
-    for name, search in arr.searches().items():
+    for name, at, releases in arr.searches():
         if not (m := EPISODES.fullmatch(name)) or m[1] not in ids:
             continue
         series = ids[m[1]]
         if series not in episodes:
             episodes[series] = json.loads(arr.get(f"episode?seriesId={series}"))
-        search["episodes"] = [e["id"] for e in episodes[series] if covers(m[3], m[4], search["at"], e)]
-        out.setdefault(series, {})[m[2]] = search
+        if covered := [e["id"] for e in episodes[series] if covers(m[2], m[3], at, e)]:
+            out.append({"app": "sonarr", "seriesId": series, "episodeIds": covered, "at": at, "releases": releases})
     return out
 
 
@@ -115,21 +124,51 @@ def covers(season, number, at, episode):
     return aired is not None and datetime.fromisoformat(aired) <= datetime.fromisoformat(at)
 
 
+def title(search):
+    return search["app"], search.get("seriesId", search.get("movieId"))
+
+
+def latest(searches):
+    """`searches` without those a later one repeated, for the same film or at least the same episodes."""
+    kept = {}
+    for s in sorted(searches, key=lambda s: s["at"], reverse=True):
+        later = kept.setdefault(title(s), [])
+        if not any(set(s.get("episodeIds", [])) <= set(k.get("episodeIds", [])) for k in later):
+            later.append(s)
+    return [s for later in kept.values() for s in later]
+
+
+def stored():
+    if not OUTPUT.exists():
+        return []
+    out = json.loads(OUTPUT.read_text())
+    if isinstance(out, list):
+        return out
+    # Written before searches were a list; what they found may have left the logs since.
+    return [
+        {"app": "sonarr", "seriesId": int(id), "episodeIds": s["episodes"], "at": utc(s["at"]), "releases": s["releases"]}
+        for id, found in out["tv"].items()
+        for s in found.values()
+        if s["episodes"]
+    ] + [
+        {"app": "radarr", "movieId": int(id), "at": utc(s["at"]), "releases": s["releases"]}
+        for id, s in out["movie"].items()
+    ]
+
+
 def main():
-    out = json.loads(OUTPUT.read_text()) if OUTPUT.exists() else {"tv": {}, "movie": {}}
+    found = stored()
     failed = False
     for name in ARRS:
         try:
-            if name == "sonarr":
-                for series, found in shows(Arr(name)).items():
-                    out["tv"].setdefault(series, {}).update(found)
-            else:
-                out["movie"].update(films(Arr(name)))
+            found += shows(Arr(name)) if name == "sonarr" else films(Arr(name))
         except OSError as e:
             print(f"{name}: {e}", file=sys.stderr)
             failed = True
+    # A search still in the logs is read again every time.
+    found = {(title(s), s["at"]): s for s in found}.values()
     temp = OUTPUT.with_suffix(".tmp")
-    temp.write_text(json.dumps(out))
+    temp.write_text(json.dumps(latest(found)))
     temp.replace(OUTPUT)
     sys.exit(failed)
 
