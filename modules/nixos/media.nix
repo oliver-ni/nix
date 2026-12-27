@@ -58,6 +58,7 @@ let
           --replace-fail 'name: Nyaa.si' 'name: Nyaa.si (batches)' \
           --replace-fail '(S(?:0|eason *)?1)\\b' '(S(?:eason *)?\\d+)$' \
           --replace-fail '"^(\\[.+?].+?)\\s*(?<![\\]\\)])((?:\\[|\\(| - ).+)"' '"^(?!.* - )(\\[.+?].+?)\\s*(?<![\\]\\)])((?:\\[|\\().+)"' \
+          --replace-fail '{{ if .Keywords }}{{ re_replace .Keywords \"\\b0(\\d{1})\\b\" \"$1\" }}{{ else }}{{ end }}' '{{ .Keywords }}' \
           --replace-fail '        p: "{{ if .Keywords }}{{ else }}2{{ end }}"' \
             $'        p: 2\n    - path: /\n      inputs:\n        q: "{{ .Keywords }}"\n        p: 3'
       '';
