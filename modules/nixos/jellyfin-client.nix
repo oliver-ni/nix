@@ -12,12 +12,18 @@ let
   };
 in
 {
-  services.caddy.virtualHosts."ochazuke.org".extraConfig = ''
-    tls {
-      dns cloudflare {env.CF_API_TOKEN}
-      resolvers 1.1.1.1
+  # Lets a request through only with a valid Seerr session. The trailing `?`
+  # drops the client's query string, which Seerr's validator would otherwise
+  # reject as unknown parameters.
+  services.caddy.extraConfig = ''
+    (seerr_session) {
+      forward_auth localhost:5055 {
+        uri /api/v1/auth/me?
+      }
     }
+  '';
 
+  services.caddy.virtualHosts."ochazuke.org".extraConfig = ''
     root * ${client}
 
     # The SSO plugin's pages run on this origin with the Host kept, so they
@@ -39,14 +45,10 @@ in
       path_regexp ^/sonarr/api/v3/(system/status|series/[0-9]+|episode|queue)$
     }
     handle @sonarr {
-      forward_auth localhost:5055 {
-        # The trailing `?` drops the client's query string, which Seerr's
-        # validator would otherwise reject as unknown parameters.
-        uri /api/v1/auth/me?
-      }
+      import seerr_session
       uri strip_prefix /sonarr
       reverse_proxy localhost:8989 {
-        header_up X-Api-Key {env.SONARR_API_KEY}
+        header_up X-Api-Key {file./run/credentials/caddy.service/sonarr-api-key}
         header_up -Cookie
       }
     }
@@ -54,12 +56,19 @@ in
       respond 404
     }
 
+    # What the arrs' searches found and rejected (request-reasons in media.nix).
+    handle /request-reasons.json {
+      import seerr_session
+      encode
+      root * /var/lib/request-reasons
+      header Cache-Control no-cache
+      file_server
+    }
+
     # Manga requests (manga.nix), for the same Seerr sessions as the Sonarr
     # reads above.
     handle_path /suwayomi/* {
-      forward_auth localhost:5055 {
-        uri /api/v1/auth/me?
-      }
+      import seerr_session
       reverse_proxy 127.0.0.1:4568 {
         header_up -Cookie
       }
