@@ -1,4 +1,4 @@
-{ pkgs, ... }:
+{ ... }:
 
 {
   imports = [
@@ -20,11 +20,6 @@
   networking = {
     hostName = "ochazuke";
     hostId = "c9fb946d";
-  };
-
-  boot.loader = {
-    systemd-boot.enable = true;
-    efi.canTouchEfiVariables = true;
   };
 
   boot.zfs.extraPools = [ "tank" ];
@@ -68,21 +63,11 @@
   boot.kernelModules = [ "tcp_bbr" ];
   boot.kernel.sysctl."net.ipv4.tcp_congestion_control" = "bbr";
 
-  users.users.oliver = {
-    isNormalUser = true;
-    extraGroups = [ "wheel" ];
-    shell = pkgs.zsh;
-    openssh.authorizedKeys.keys = [
-      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHXDswYZKz5teffU3I4kxl1Rr4Z+9hdywNsBypb//Icv"
-    ];
-  };
-
   # Tailscale SSH answers port 22 for tailnet peers; who may log in as whom is
   # the tailnet policy's `ssh` section (ochazuke carries tag:server). LAN SSH
-  # still reaches sshd and the keys above.
+  # still reaches sshd and the keys in base.nix.
   services.tailscale.extraSetFlags = [ "--ssh" ];
 
-  security.sudo.wheelNeedsPassword = false;
   home-manager.users.oliver = import ../../home/${"oliver@ochazuke"}.nix;
 
   system.stateVersion = "26.05";

@@ -108,32 +108,15 @@ in
     seerr = {
       enable = true;
 
-      # Seerr before 3.5 skips override rules for anyone with Manage
-      # Requests, so the anime movie rule never applied to admin requests.
-      # Pin 3.5.2 until nixpkgs catches up.
-      package = pkgs.seerr.overrideAttrs (
-        finalAttrs: old: {
-          version = "3.5.2";
-          src = pkgs.fetchFromGitHub {
-            owner = "seerr-team";
-            repo = "seerr";
-            tag = "v${finalAttrs.version}";
-            hash = "sha256-kwbGwWiB0F4GbI+/Q4NKW9hrbIn8yaS5FmA8eImIFVA=";
-          };
-          pnpmDeps = old.pnpmDeps.overrideAttrs {
-            inherit (finalAttrs) src;
-            outputHash = "sha256-NiptqZ+r8JsH47sapaKPo3D3DojCn6j0g/OXkhmjNuU=";
-          };
-
-          # Seerr reads only the first page (10 rows) of the arrs' queues, and
-          # a season pack is a row per episode, so one pack hides every other
-          # download's progress (seerr-team/seerr#3360).
-          postPatch = (old.postPatch or "") + ''
-            substituteInPlace server/api/servarr/base.ts \
-              --replace-fail "includeEpisode: true," "includeEpisode: true, pageSize: 1000,"
-          '';
-        }
-      );
+      # Seerr reads only the first page (10 rows) of the arrs' queues, and a
+      # season pack is a row per episode, so one pack hides every other
+      # download's progress (seerr-team/seerr#3360).
+      package = pkgs.seerr.overrideAttrs (old: {
+        postPatch = (old.postPatch or "") + ''
+          substituteInPlace server/api/servarr/base.ts \
+            --replace-fail "includeEpisode: true," "includeEpisode: true, pageSize: 1000,"
+        '';
+      });
     };
 
     recyclarr = {

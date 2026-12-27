@@ -151,10 +151,8 @@ def at_share_limit(t):
     """qBittorrent stopped the torrent at a ratio or seeding-time limit set on
     it (the arrs set both from Prowlarr's seed criteria; -1 is unlimited and
     -2 the client default, neither of which is a goal)."""
-    if t["state"] not in ("stoppedUP", "pausedUP"):
-        return False
-    return (0 <= t["ratio_limit"] <= t["ratio"]) or (
-        0 <= t["seeding_time_limit"] <= t["seeding_time"] / 60
+    return t["state"] == "stoppedUP" and (
+        0 <= t["ratio_limit"] <= t["ratio"] or 0 <= t["seeding_time_limit"] <= t["seeding_time"] / 60
     )
 
 
@@ -227,11 +225,8 @@ def grab(release, category):
         {"category": category, "autoTMM": "true"},
         files={"torrents": ("release.torrent", torrent.content)},
     )
-    # qBittorrent 5.2+ answers with JSON counts, older versions with "Ok."/"Fails."
-    body = r.text.strip()
-    added = body == "Ok." or (body.startswith("{") and r.json()["success_count"] > 0)
-    if not added:
-        raise RuntimeError(f"torrents/add returned {body!r}")
+    if not r.json()["success_count"]:
+        raise RuntimeError(f"torrents/add returned {r.text!r}")
 
 
 def save_state(seen):

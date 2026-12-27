@@ -53,7 +53,11 @@ in
         plugins = [ "github.com/caddy-dns/cloudflare@v0.2.4" ];
         hash = "sha256-rpvV/CHi6aqTqJbMtoSDuOUIENkhOdXwbOiXtOkJEmw=";
       };
-      environmentFile = "/run/caddy/env";
+
+      globalConfig = ''
+        acme_dns cloudflare {file./run/credentials/caddy.service/cloudflare-api-token}
+        tls_resolvers 1.1.1.1
+      '';
 
       # One wildcard certificate via DNS-01 covers every hostname, so adding a
       # service never triggers a new issuance (which needs the fresh name to be
@@ -61,11 +65,6 @@ in
       # by jellyfin-client.nix.
       extraConfig = ''
         *.${domain} {
-          tls {
-            dns cloudflare {env.CF_API_TOKEN}
-            resolvers 1.1.1.1
-          }
-
           @vpn remote_ip 100.64.0.0/10 fd7a:115c:a1e0::/48 192.168.2.0/24
 
           @jellyfin host jellyfin.${domain}
@@ -125,26 +124,10 @@ in
       wants = [ "network-online.target" ];
     };
 
-    # Caddy reads the token from an environment variable, but cloudflare-dyndns
-    # wants the bare file, so the age secret stays bare and a oneshot bridges.
-    caddy-env = {
-      before = [ "caddy.service" ];
-      requiredBy = [ "caddy.service" ];
-
-      serviceConfig = {
-        Type = "oneshot";
-        RuntimeDirectory = "caddy";
-        RuntimeDirectoryPreserve = true;
-      };
-
-      script = ''
-        umask 077
-        {
-          printf 'CF_API_TOKEN=%s\n' "$(cat ${config.age.secrets.cloudflare-api-token.path})"
-          printf 'SONARR_API_KEY=%s\n' "$(cat ${config.age.secrets.sonarr-api-key.path})"
-          printf 'RADARR_API_KEY=%s\n' "$(cat ${config.age.secrets.radarr-api-key.path})"
-        } > /run/caddy/env
-      '';
-    };
+    caddy.serviceConfig.LoadCredential = [
+      "cloudflare-api-token:${config.age.secrets.cloudflare-api-token.path}"
+      "sonarr-api-key:${config.age.secrets.sonarr-api-key.path}"
+      "radarr-api-key:${config.age.secrets.radarr-api-key.path}"
+    ];
   };
 }
