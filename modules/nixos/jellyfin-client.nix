@@ -1,4 +1,9 @@
-{ inputs, pkgs, ... }:
+{
+  config,
+  inputs,
+  pkgs,
+  ...
+}:
 
 let
   # oliver-ni/jellyfin-client: a static SPA. The Jellyfin URL is baked in so
@@ -10,6 +15,10 @@ let
     ssoProvider = "ochazuke";
     brandMark = "🍵";
   };
+
+  watchProgress = pkgs.writers.writePython3Bin "watch-progress" {
+    flakeIgnore = [ "E501" ];
+  } (builtins.readFile ./jellyfin-client/watch-progress.py);
 in
 {
   # Lets a request through only with a valid Seerr session. The trailing `?`
@@ -90,6 +99,11 @@ in
       }
     }
 
+    # Where everyone is in a show; it checks the caller's Jellyfin token itself.
+    handle_path /watch-progress/* {
+      reverse_proxy 127.0.0.1:4569
+    }
+
     @assets path /assets/*
     header @assets Cache-Control "public, max-age=31536000, immutable"
 
@@ -98,4 +112,22 @@ in
       file_server
     }
   '';
+
+  # Everyone's place in a show, which Jellyfin only tells an admin.
+  age.secrets.jellyfin-api-key.file = ../../secrets/jellyfin-api-key.age;
+  systemd.services.watch-progress = {
+    description = "Other people's watch progress for jellyfin-client";
+    after = [ "jellyfin.service" ];
+    wantedBy = [ "multi-user.target" ];
+    environment = {
+      JELLYFIN_URL = "http://127.0.0.1:8096";
+      PORT = "4569";
+    };
+    serviceConfig = {
+      ExecStart = "${watchProgress}/bin/watch-progress";
+      DynamicUser = true;
+      LoadCredential = "jellyfin-api-key:${config.age.secrets.jellyfin-api-key.path}";
+      Restart = "on-failure";
+    };
+  };
 }
