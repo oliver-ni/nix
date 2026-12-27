@@ -37,6 +37,27 @@ let
       '';
     };
   };
+
+  # Nyaa definition for season searches of old batches: most never say which
+  # season they are and sit below the first page of 75 results, so drop any
+  # season keyword and read three pages.
+  nyaaBatches =
+    pkgs.runCommand "nyaasi-batches.yml"
+      {
+        src = pkgs.fetchurl {
+          url = "https://raw.githubusercontent.com/Prowlarr/Indexers/03c8a668f7a76e281b82156318f411568d913183/definitions/v11/nyaasi.yml";
+          hash = "sha256-Z4PFAldGwezCBD7FcCr90C8TO1nWBmXadrOWFwQ/1Uk=";
+        };
+      }
+      ''
+        cp $src $out
+        substituteInPlace $out \
+          --replace-fail 'id: nyaasi' 'id: nyaasi-batches' \
+          --replace-fail 'name: Nyaa.si' 'name: Nyaa.si (batches)' \
+          --replace-fail '(S(?:0|eason *)?1)\\b' '(S(?:eason *)?\\d+)$' \
+          --replace-fail '        p: "{{ if .Keywords }}{{ else }}2{{ end }}"' \
+            $'        p: 2\n    - path: /\n      inputs:\n        q: "{{ .Keywords }}"\n        p: 3'
+      '';
 in
 {
   # The arrs run without their own login, so they bind to loopback and are
@@ -150,7 +171,36 @@ in
             }
             {
               trash_id = "72dae194fc92bf828f32cde7744e51a1";
+              name = "WEB-1080p";
               reset_unmatched_scores.enabled = true;
+            }
+            # For shows whose episodes only survive as Blu-ray or x265
+            # encodes (The Office); set per series in Sonarr. WEB stays on top.
+            {
+              trash_id = "72dae194fc92bf828f32cde7744e51a1";
+              name = "WEB-1080p or Bluray x265";
+              reset_unmatched_scores.enabled = true;
+              qualities = [
+                {
+                  name = "WEB 1080p";
+                  qualities = [
+                    "WEBRip-1080p"
+                    "WEBDL-1080p"
+                  ];
+                }
+                { name = "Bluray-1080p"; }
+              ];
+            }
+          ];
+          custom_formats = [
+            {
+              trash_ids = [ "47435ece6b99a0b477caf360e79ba0bb" ]; # x265 (HD)
+              assign_scores_to = [
+                {
+                  name = "WEB-1080p or Bluray x265";
+                  score = 0;
+                }
+              ];
             }
           ];
         };
@@ -234,11 +284,16 @@ in
       "library/movies"
     ];
 
-    services = {
-      jellyfin.serviceConfig.UMask = lib.mkForce "0002";
-    }
-    // arrApiKeyUnits "sonarr"
-    // arrApiKeyUnits "radarr"
-    // arrApiKeyUnits "prowlarr";
+    services = lib.mkMerge [
+      {
+        jellyfin.serviceConfig.UMask = lib.mkForce "0002";
+        prowlarr.preStart = ''
+          install -Dm644 ${nyaaBatches} "$STATE_DIRECTORY/Definitions/Custom/nyaasi-batches.yml"
+        '';
+      }
+      (arrApiKeyUnits "sonarr")
+      (arrApiKeyUnits "radarr")
+      (arrApiKeyUnits "prowlarr")
+    ];
   };
 }
