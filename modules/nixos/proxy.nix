@@ -142,6 +142,7 @@ in
         {
           printf 'CF_API_TOKEN=%s\n' "$(cat ${config.age.secrets.cloudflare-api-token.path})"
           printf 'SONARR_API_KEY=%s\n' "$(cat ${config.age.secrets.sonarr-api-key.path})"
+          printf 'RADARR_API_KEY=%s\n' "$(cat ${config.age.secrets.radarr-api-key.path})"
         } > /run/caddy/env
       '';
     };
