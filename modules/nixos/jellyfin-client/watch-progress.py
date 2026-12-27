@@ -70,11 +70,14 @@ class Handler(BaseHTTPRequestHandler):
         if not m:
             return self.send_error(404)
         try:
-            jellyfin(f"/Items/{m[1]}", self.headers.get("Authorization", ""))
+            item = jellyfin(f"/Items/{m[1]}", self.headers.get("Authorization", ""))
         except HTTPError as e:
             return self.send_error(e.code)
         except Exception as e:
             return self.fail(e)
+        # Given anything but a folder as the parent, Jellyfin searches every library.
+        if item["Type"] != "Series":
+            return self.send_error(404)
         try:
             body = json.dumps(places(m[1])).encode()
         except Exception as e:
