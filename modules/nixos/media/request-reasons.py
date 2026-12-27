@@ -2,12 +2,12 @@
 
 Neither app keeps why it turned a release down: the decisions of a search only go to its
 debug log (on by default), which rolls over. This reads those logs through the apps' API, so
-it never causes a search, and keeps one short reason per season or film in OUTPUT:
+it never causes a search, and keeps the apps' own messages per season or film in OUTPUT:
 
   {"tv": {<Sonarr series id>: {<season>: {"at": <search time>, "reason": "No copies found"}}},
-   "movie": {<Radarr movie id>: {"at": <search time>, "reason": "Only 720p copies"}}}
+   "movie": {<Radarr movie id>: {"at": <search time>, "reason": "WEBDL-720p is not wanted in profile (4 releases)"}}}
 
-`reason` is null when the latest search accepted a release.
+`reason` has a line per message, and is null when the latest search accepted a release.
 """
 
 import json
@@ -34,59 +34,33 @@ DECISION = re.compile(r"Release '(.*)' from '.*?' (?:(accepted)|rejected for the
 # Releases of something else than what was searched for.
 IRRELEVANT = re.compile(
     r"Unknown (Series|Movie)|Wrong (series|season|episode|movie)|matches an alias|Unable to (parse|identify)"
-    r"|Episode wasn't requested|not monitored|Full season"
+    r"|Episode wasn't requested|not monitored|Full season pack"
 )
-# Set against what is already here. A pack for a season with a few episodes missing gets these beside
-# the reason it was refused; alone, or on a single episode, they mean nothing new was found.
-OWNED = re.compile(
-    r"Existing file|Episode file on disk|Season pack does not meet|grab event in history|in queue|grabbed and imported"
-)
-EPISODE = re.compile(r"S\d+ ?E\d+| - \d+", re.I)
-KINDS = [
-    (r"\] ([^\]]+) is not wanted in profile", None),
-    (r"is wanted, but found", "wrong-language"),
-    (r"Hardcode subs", "hard-subbed"),
-    (r"larger than maximum", "oversized"),
-    (r"smaller than minimum", "undersized"),
-    (r"Custom Formats .* have score", "low-rated"),
-    (r"Not enough seeders", "unseeded"),
-    (r"blocklisted", "previously failed"),
-    (r"Multi-season", "multi-season"),
-    # It holds missing episodes, but too few for the pack to count as an upgrade.
-    (r"Upgradable: [1-9]", "whole-season"),
-]
-
-
-def quality(name):
-    """`WEBDL-720p` as `720p`; from 1080p up the source is what was refused: `1080p Blu-ray`."""
-    if not (m := re.fullmatch(r"(\w+)-((\d+)p.*)", name)):
-        return {"SDTV": "SD"}.get(name, name)
-    if int(m[3]) < 1080 or "Remux" in m[2]:
-        return m[2]
-    return f"{m[2]} {({'Bluray': 'Blu-ray', 'WEBDL': 'web', 'WEBRip': 'web', 'HDTV': 'TV'}).get(m[1], m[1])}"
-
-
-def kind(release, rejections):
-    """What kept a release from being downloaded; None when it holds nothing that was missing."""
-    owned = OWNED.search(rejections)
-    if owned and EPISODE.search(release):
-        return None
-    for pattern, label in KINDS:
-        if m := re.search(pattern, rejections):
-            return label or quality(m[1])
-    return None if owned else "unsuitable"
+# Set against what is already here, which says nothing about the episodes that are missing.
+OWNED = re.compile(r"Existing file|Episode file on disk|grab event in history|in queue|grabbed and imported")
+REJECTION = re.compile(r"(?:^|, )\[(?:Permanent|Temporary)\] ")
+# A search can turn up a dozen different messages; the page has room for a few.
+SHOWN = 2
 
 
 def reason(releases):
-    """One line for a search's {release: its rejections, or None when accepted}."""
+    """The messages behind a search's {release: its rejections, or None when accepted}, with how many releases got each."""
     if None in releases.values():
         return None
-    relevant = {t: r for t, r in releases.items() if not IRRELEVANT.search(r)}
-    kinds = Counter(k for t, r in relevant.items() if (k := kind(t, r)))
-    if not kinds:
-        return "No new copies found" if relevant else "No copies found"
-    top = [k for k, _ in kinds.most_common(2)]
-    return f"{'Only' if len(kinds) <= 2 else 'Mostly'} {' and '.join(top)} copies"
+    if not releases:
+        return "No copies found"
+    relevant = [r for r in releases.values() if not IRRELEVANT.search(r)]
+    count = Counter(m for r in relevant or releases.values() for m in dict.fromkeys(REJECTION.split(r)) if m)
+    messages = [m for m, _ in count.most_common()]
+    if relevant:
+        messages = [m for m in messages if not OWNED.search(m)] or messages
+    else:
+        # Nothing else held against another title or season says anything about this one.
+        messages = [m for m in messages if IRRELEVANT.search(m)]
+    lines = [f"{m} ({count[m]} release{'s' if count[m] > 1 else ''})" for m in messages[:SHOWN]]
+    if len(messages) > SHOWN:
+        lines.append(f"{len(messages) - SHOWN} more")
+    return "\n".join(lines)
 
 
 def judge(releases, title, rejections):
