@@ -54,11 +54,12 @@ in
       respond 404
     }
 
-    # Why the arrs' searches downloaded nothing (request-reasons in media.nix).
+    # What the arrs' searches found and rejected (request-reasons in media.nix).
     handle /request-reasons.json {
       forward_auth localhost:5055 {
         uri /api/v1/auth/me?
       }
+      encode
       root * /var/lib/request-reasons
       header Cache-Control no-cache
       file_server
