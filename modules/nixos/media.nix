@@ -124,6 +124,14 @@ in
             inherit (finalAttrs) src;
             outputHash = "sha256-NiptqZ+r8JsH47sapaKPo3D3DojCn6j0g/OXkhmjNuU=";
           };
+
+          # Seerr reads only the first page (10 rows) of the arrs' queues, and
+          # a season pack is a row per episode, so one pack hides every other
+          # download's progress (seerr-team/seerr#3360).
+          postPatch = (old.postPatch or "") + ''
+            substituteInPlace server/api/servarr/base.ts \
+              --replace-fail "includeEpisode: true," "includeEpisode: true, pageSize: 1000,"
+          '';
         }
       );
     };
