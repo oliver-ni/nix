@@ -94,21 +94,25 @@ def shows(arr):
         series = ids[m[1]]
         if series not in episodes:
             episodes[series] = json.loads(arr.get(f"episode?seriesId={series}"))
-        search["episodes"] = [e["id"] for e in episodes[series] if covers(m[3], m[4], e)]
+        search["episodes"] = [e["id"] for e in episodes[series] if covers(m[3], m[4], search["at"], e)]
         out.setdefault(series, {})[m[2]] = search
     return out
 
 
-def covers(season, number, episode):
+def covers(season, number, at, episode):
     """Whether a search for `season`, or its episode `number`, is for `episode`. Searches go by the
     numbers releases use, which can differ from Sonarr's own."""
 
     def released(scene, own):
         return episode[own] if episode.get(scene) is None else episode[scene]
 
-    return released("sceneSeasonNumber", "seasonNumber") == int(season) and (
-        number is None or released("sceneEpisodeNumber", "episodeNumber") == int(number)
-    )
+    if released("sceneSeasonNumber", "seasonNumber") != int(season):
+        return False
+    if number is not None:
+        return released("sceneEpisodeNumber", "episodeNumber") == int(number)
+    # A season search leaves out what hadn't aired yet.
+    aired = episode.get("airDateUtc")
+    return aired is not None and datetime.fromisoformat(aired) <= datetime.fromisoformat(at)
 
 
 def main():
