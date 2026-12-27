@@ -13,11 +13,6 @@ let
 in
 {
   services.caddy.virtualHosts."ochazuke.org".extraConfig = ''
-    tls {
-      dns cloudflare {env.CF_API_TOKEN}
-      resolvers 1.1.1.1
-    }
-
     root * ${client}
 
     # The SSO plugin's pages run on this origin with the Host kept, so they
@@ -46,7 +41,7 @@ in
       }
       uri strip_prefix /sonarr
       reverse_proxy localhost:8989 {
-        header_up X-Api-Key {env.SONARR_API_KEY}
+        header_up X-Api-Key {file./run/credentials/caddy.service/sonarr-api-key}
         header_up -Cookie
       }
     }
