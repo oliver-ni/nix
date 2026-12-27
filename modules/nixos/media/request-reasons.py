@@ -27,7 +27,7 @@ CREDENTIALS = Path(os.environ["CREDENTIALS_DIRECTORY"])
 SAME_SEARCH = timedelta(hours=1)
 
 LINE = re.compile(r"(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d)\|\w+\|(\w+)\|(.*)")
-SEARCH = re.compile(r"Searching indexers for \[(.*)\]\. (\d+) active indexers")
+SEARCH = re.compile(r"Total of \d+ reports were found for \[(.*)\] from (\d+) indexers")
 SEASON = re.compile(r"(.*) : S(\d+)(?:E\d+.*)?")
 DECISION = re.compile(r"Release '(.*)' from '.*?' (?:(accepted)|rejected for the following reasons: (.*))")
 
@@ -52,6 +52,8 @@ KINDS = [
     (r"Not enough seeders", "unseeded"),
     (r"blocklisted", "previously failed"),
     (r"Multi-season", "multi-season"),
+    # It holds missing episodes, but too few for the pack to count as an upgrade.
+    (r"Upgradable: [1-9]", "whole-season"),
 ]
 
 
@@ -87,6 +89,13 @@ def reason(releases):
     return f"{'Only' if len(kinds) <= 2 else 'Mostly'} {' and '.join(top)} copies"
 
 
+def judge(releases, title, rejections):
+    """Adds a verdict. A release comes up in several searches: once accepted it stays so, and an
+    episode search turning down a pack doesn't replace what the season search held against it."""
+    if title not in releases or releases[title] and not (rejections and IRRELEVANT.search(rejections)):
+        releases[title] = rejections
+
+
 def searches(lines):
     """The latest search of each title in the logs: {bracketed name or (name, season): (at, releases)}."""
     found = {}
@@ -96,6 +105,8 @@ def searches(lines):
             continue
         logger, message = m[2], m[3]
         if logger == "ReleaseSearchService" and (s := SEARCH.match(message)):
+            # Logged as the last indexer answers, right before the releases are judged, so an RSS
+            # sync during the wait isn't taken for the search.
             pending = current = None
             # With every indexer switched off or backed off, nothing was looked for.
             if s[2] == "0":
@@ -114,9 +125,7 @@ def searches(lines):
                     found[key] = (at, current)
                     pending = None
             elif current is not None and (d := DECISION.match(message)):
-                # The episode searches turn down the packs that the season search judged.
-                if d[2] or d[1] not in current or not IRRELEVANT.search(d[3]):
-                    current[d[1]] = None if d[2] else d[3]
+                judge(current, d[1], d[3])
     return found
 
 
@@ -135,14 +144,49 @@ class Arr:
         count = Counter(e["title"] for e in entries)
         return {e["title"]: str(e["id"]) for e in entries if count[e["title"]] == 1}
 
+    def seasons(self, series):
+        """Season as releases number it, which is what gets searched -> seasons as Sonarr lists them."""
+        seasons = {}
+        for e in json.loads(self.get(f"episode?seriesId={series}")):
+            released = e.get("sceneSeasonNumber")
+            seasons.setdefault(e["seasonNumber"] if released is None else released, set()).add(e["seasonNumber"])
+        return seasons
+
     def searches(self):
         files = [f for f in json.loads(self.get("log/file")) if ".debug" in f["filename"]]
         files.sort(key=lambda f: f["lastWriteTime"])
         return searches(line for f in files for line in self.get(f"log/file/{f['filename']}").splitlines())
 
 
-def update(entries, key, at, releases):
-    entries[key] = {"at": at.isoformat(), "reason": reason(releases)}
+def entry(at, releases):
+    return {"at": at.isoformat(), "reason": reason(releases)}
+
+
+def films(arr):
+    ids = arr.ids("movie")
+    return {ids[k]: entry(*search) for k, search in arr.searches().items() if k in ids}
+
+
+def shows(arr):
+    ids = arr.ids("series")
+    found = {}
+    for key, (at, releases) in sorted(arr.searches().items(), key=lambda kv: kv[1][0]):
+        if not isinstance(key, tuple) or key[0] not in ids:
+            continue
+        found.setdefault(ids[key[0]], []).append((key[1], at, releases))
+    out = {}
+    for series, runs in found.items():
+        numbering = arr.seasons(series)
+        seasons = {}
+        for searched, at, releases in runs:
+            for season in numbering.get(searched, ()):
+                last = seasons.get(season)
+                merged = dict(last[1]) if last and at - last[0] < SAME_SEARCH else {}
+                for title, rejections in releases.items():
+                    judge(merged, title, rejections)
+                seasons[season] = (at, merged)
+        out[series] = {str(n): entry(*search) for n, search in seasons.items()}
+    return out
 
 
 def main():
@@ -150,19 +194,14 @@ def main():
     failed = False
     for name in ARRS:
         try:
-            arr = Arr(name)
-            found = arr.searches()
-            ids = arr.ids("series" if name == "sonarr" else "movie")
+            if name == "sonarr":
+                for series, seasons in shows(Arr(name)).items():
+                    out["tv"].setdefault(series, {}).update(seasons)
+            else:
+                out["movie"].update(films(Arr(name)))
         except OSError as e:
             print(f"{name}: {e}", file=sys.stderr)
             failed = True
-            continue
-        kept = out["tv" if name == "sonarr" else "movie"]
-        for key, (at, releases) in found.items():
-            if name == "radarr" and key in ids:
-                update(kept, ids[key], at, releases)
-            elif name == "sonarr" and isinstance(key, tuple) and key[0] in ids:
-                update(kept.setdefault(ids[key[0]], {}), str(key[1]), at, releases)
     temp = OUTPUT.with_suffix(".tmp")
     temp.write_text(json.dumps(out))
     temp.replace(OUTPUT)
