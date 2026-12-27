@@ -124,27 +124,31 @@ def cleanup(torrents, now):
 def arr_imported(url, api_key):
     """Info hashes of the torrents the arr has imported and is finished with.
     A download it is still working on (import pending, files it could not
-    match) stays in its queue; one it never grabbed has no history."""
+    match) stays in its queue; one it never grabbed has no history. The queue
+    also comes back empty whenever the arr cannot reach the slot, so every
+    episode it grabbed must have been imported or dismissed too."""
     arr = requests.Session()
     arr.headers["X-Api-Key"] = api_key
     queue = arr.get(f"{url}/api/v3/queue", params={"pageSize": 1000}, timeout=60)
     queue.raise_for_status()
     pending = {q["downloadId"].lower() for q in queue.json()["records"] if q.get("downloadId")}
-    imported = set()
+    items = {"grabbed": {}, "downloadFolderImported": {}, "downloadIgnored": {}}
     page = 1
     while True:
-        r = arr.get(
-            f"{url}/api/v3/history",
-            params={"eventType": 3, "pageSize": 500, "page": page},
-            timeout=60,
-        )
+        r = arr.get(f"{url}/api/v3/history", params={"pageSize": 500, "page": page}, timeout=60)
         r.raise_for_status()
         body = r.json()
-        imported |= {h["downloadId"].lower() for h in body["records"] if h.get("downloadId")}
+        for h in body["records"]:
+            if h.get("downloadId") and h["eventType"] in items:
+                item = h.get("episodeId") or h.get("movieId")
+                items[h["eventType"]].setdefault(h["downloadId"].lower(), set()).add(item)
         if page * body["pageSize"] >= body["totalRecords"]:
             break
         page += 1
-    return imported - pending
+    grabbed, imported, ignored = items.values()
+    return {
+        d for d in imported if grabbed.get(d, set()) <= imported[d] | ignored.get(d, set())
+    } - pending
 
 
 def at_share_limit(t):
