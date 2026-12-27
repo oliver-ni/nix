@@ -10,6 +10,7 @@ in
   "sonarr-api-key.age".publicKeys = keys;
   "radarr-api-key.age".publicKeys = keys;
   "prowlarr-api-key.age".publicKeys = keys;
+  "jellyfin-api-key.age".publicKeys = keys;
   "cloudflare-api-token.age".publicKeys = keys;
   "kanidm-admin-password.age".publicKeys = keys;
   "kanidm-idm-admin-password.age".publicKeys = keys;
