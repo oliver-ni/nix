@@ -38,6 +38,31 @@ let
     };
   };
 
+  # Nyaa definition for season searches of old batches: most never say which
+  # season they are and sit below the first page of 75 results, so drop any
+  # season keyword and read three pages. The definition's own Sonarr
+  # compatibility option adds the missing S01 to titles; keep it off
+  # "Title - Subtitle", which is usually a different show.
+  nyaaBatches =
+    pkgs.runCommand "nyaasi-batches.yml"
+      {
+        src = pkgs.fetchurl {
+          url = "https://raw.githubusercontent.com/Prowlarr/Indexers/03c8a668f7a76e281b82156318f411568d913183/definitions/v11/nyaasi.yml";
+          hash = "sha256-Z4PFAldGwezCBD7FcCr90C8TO1nWBmXadrOWFwQ/1Uk=";
+        };
+      }
+      ''
+        cp $src $out
+        substituteInPlace $out \
+          --replace-fail 'id: nyaasi' 'id: nyaasi-batches' \
+          --replace-fail 'name: Nyaa.si' 'name: Nyaa.si (batches)' \
+          --replace-fail '(S(?:0|eason *)?1)\\b' '(S(?:eason *)?\\d+)$' \
+          --replace-fail '"^(\\[.+?].+?)\\s*(?<![\\]\\)])((?:\\[|\\(| - ).+)"' '"^(?!.* - )(\\[.+?].+?)\\s*(?<![\\]\\)])((?:\\[|\\().+)"' \
+          --replace-fail '{{ if .Keywords }}{{ re_replace .Keywords \"\\b0(\\d{1})\\b\" \"$1\" }}{{ else }}{{ end }}' '{{ .Keywords }}' \
+          --replace-fail '        p: "{{ if .Keywords }}{{ else }}2{{ end }}"' \
+            $'        p: 2\n    - path: /\n      inputs:\n        q: "{{ .Keywords }}"\n        p: 3'
+      '';
+
   requestReasons = pkgs.writers.writePython3Bin "request-reasons" {
     flakeIgnore = [ "E501" ];
   } (builtins.readFile ./media/request-reasons.py);
@@ -145,7 +170,36 @@ in
             }
             {
               trash_id = "72dae194fc92bf828f32cde7744e51a1";
+              name = "WEB-1080p";
               reset_unmatched_scores.enabled = true;
+            }
+            # For shows whose episodes only survive as Blu-ray or x265
+            # encodes (The Office); set per series in Sonarr. WEB stays on top.
+            {
+              trash_id = "72dae194fc92bf828f32cde7744e51a1";
+              name = "WEB-1080p or Bluray x265";
+              reset_unmatched_scores.enabled = true;
+              qualities = [
+                {
+                  name = "WEB 1080p";
+                  qualities = [
+                    "WEBRip-1080p"
+                    "WEBDL-1080p"
+                  ];
+                }
+                { name = "Bluray-1080p"; }
+              ];
+            }
+          ];
+          custom_formats = [
+            {
+              trash_ids = [ "47435ece6b99a0b477caf360e79ba0bb" ]; # x265 (HD)
+              assign_scores_to = [
+                {
+                  name = "WEB-1080p or Bluray x265";
+                  score = 0;
+                }
+              ];
             }
           ];
         };
@@ -229,40 +283,45 @@ in
       "library/movies"
     ];
 
-    services = {
-      jellyfin.serviceConfig.UMask = lib.mkForce "0002";
+    services = lib.mkMerge [
+      {
+        jellyfin.serviceConfig.UMask = lib.mkForce "0002";
+        prowlarr.preStart = ''
+          install -Dm644 ${nyaaBatches} "$STATE_DIRECTORY/Definitions/Custom/nyaasi-batches.yml"
+        '';
 
-      # Turns the arrs' debug logs into why each search downloaded nothing (see
-      # the script); jellyfin-client.nix serves the result to the requests page.
-      # Runs as caddy, which has to read it.
-      request-reasons = {
-        description = "Collect why Sonarr and Radarr turned releases down";
-        after = [
-          "sonarr.service"
-          "radarr.service"
-        ];
-        environment = {
-          ARRS = builtins.toJSON {
-            sonarr = "http://localhost:8989";
-            radarr = "http://localhost:7878";
-          };
-          OUTPUT = "/var/lib/request-reasons/request-reasons.json";
-        };
-        serviceConfig = {
-          Type = "oneshot";
-          ExecStart = "${requestReasons}/bin/request-reasons";
-          User = "caddy";
-          StateDirectory = "request-reasons";
-          LoadCredential = [
-            "sonarr-api-key:${config.age.secrets.sonarr-api-key.path}"
-            "radarr-api-key:${config.age.secrets.radarr-api-key.path}"
+        # Turns the arrs' debug logs into why each search downloaded nothing (see
+        # the script); jellyfin-client.nix serves the result to the requests page.
+        # Runs as caddy, which has to read it.
+        request-reasons = {
+          description = "Collect why Sonarr and Radarr turned releases down";
+          after = [
+            "sonarr.service"
+            "radarr.service"
           ];
+          environment = {
+            ARRS = builtins.toJSON {
+              sonarr = "http://localhost:8989";
+              radarr = "http://localhost:7878";
+            };
+            OUTPUT = "/var/lib/request-reasons/request-reasons.json";
+          };
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = "${requestReasons}/bin/request-reasons";
+            User = "caddy";
+            StateDirectory = "request-reasons";
+            LoadCredential = [
+              "sonarr-api-key:${config.age.secrets.sonarr-api-key.path}"
+              "radarr-api-key:${config.age.secrets.radarr-api-key.path}"
+            ];
+          };
         };
-      };
-    }
-    // arrApiKeyUnits "sonarr"
-    // arrApiKeyUnits "radarr"
-    // arrApiKeyUnits "prowlarr";
+      }
+      (arrApiKeyUnits "sonarr")
+      (arrApiKeyUnits "radarr")
+      (arrApiKeyUnits "prowlarr")
+    ];
 
     timers.request-reasons = {
       wantedBy = [ "timers.target" ];
