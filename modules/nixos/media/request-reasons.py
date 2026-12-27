@@ -128,12 +128,22 @@ def title(search):
     return search["app"], search.get("seriesId", search.get("movieId"))
 
 
+def repeats(later, earlier):
+    """Whether `later`, of the same title, ran `earlier` again: a season's search covers more as it airs.
+
+    It doesn't replace one episode's search, since it may have left that episode out: the log
+    doesn't say which of the season's episodes it was for.
+    """
+    now, before = set(later.get("episodeIds", [])), set(earlier.get("episodeIds", []))
+    return now == before or len(before) > 1 and before < now
+
+
 def latest(searches):
-    """`searches` without those a later one repeated, for the same film or at least the same episodes."""
+    """`searches` without those a later one repeated; of two copies, the first stays."""
     kept = {}
     for s in sorted(searches, key=lambda s: s["at"], reverse=True):
         later = kept.setdefault(title(s), [])
-        if not any(set(s.get("episodeIds", [])) <= set(k.get("episodeIds", [])) for k in later):
+        if not any(repeats(k, s) for k in later):
             later.append(s)
     return [s for later in kept.values() for s in later]
 
@@ -157,7 +167,7 @@ def stored():
 
 
 def main():
-    found = stored()
+    found = []
     failed = False
     for name in ARRS:
         try:
@@ -165,10 +175,8 @@ def main():
         except OSError as e:
             print(f"{name}: {e}", file=sys.stderr)
             failed = True
-    # A search still in the logs is read again every time.
-    found = {(title(s), s["at"]): s for s in found}.values()
     temp = OUTPUT.with_suffix(".tmp")
-    temp.write_text(json.dumps(latest(found)))
+    temp.write_text(json.dumps(latest(found + stored())))
     temp.replace(OUTPUT)
     sys.exit(failed)
 
