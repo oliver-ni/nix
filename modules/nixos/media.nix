@@ -40,7 +40,9 @@ let
 
   # Nyaa definition for season searches of old batches: most never say which
   # season they are and sit below the first page of 75 results, so drop any
-  # season keyword and read three pages.
+  # season keyword and read three pages. The definition's own Sonarr
+  # compatibility option adds the missing S01 to titles; keep it off
+  # "Title - Subtitle", which is usually a different show.
   nyaaBatches =
     pkgs.runCommand "nyaasi-batches.yml"
       {
@@ -55,6 +57,7 @@ let
           --replace-fail 'id: nyaasi' 'id: nyaasi-batches' \
           --replace-fail 'name: Nyaa.si' 'name: Nyaa.si (batches)' \
           --replace-fail '(S(?:0|eason *)?1)\\b' '(S(?:eason *)?\\d+)$' \
+          --replace-fail '"^(\\[.+?].+?)\\s*(?<![\\]\\)])((?:\\[|\\(| - ).+)"' '"^(?!.* - )(\\[.+?].+?)\\s*(?<![\\]\\)])((?:\\[|\\().+)"' \
           --replace-fail '        p: "{{ if .Keywords }}{{ else }}2{{ end }}"' \
             $'        p: 2\n    - path: /\n      inputs:\n        q: "{{ .Keywords }}"\n        p: 3'
       '';
