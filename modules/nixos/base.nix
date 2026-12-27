@@ -21,6 +21,11 @@
     };
   };
 
+  boot.loader = {
+    systemd-boot.enable = true;
+    efi.canTouchEfiVariables = true;
+  };
+
   networking.useNetworkd = true;
 
   services.openssh = {
@@ -38,6 +43,17 @@
     vim
     rsync
   ];
+
+  users.users.oliver = {
+    isNormalUser = true;
+    extraGroups = [ "wheel" ];
+    shell = pkgs.zsh;
+    openssh.authorizedKeys.keys = [
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHXDswYZKz5teffU3I4kxl1Rr4Z+9hdywNsBypb//Icv"
+    ];
+  };
+
+  security.sudo.wheelNeedsPassword = false;
 
   home-manager = {
     useGlobalPkgs = true;
