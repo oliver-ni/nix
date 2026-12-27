@@ -38,6 +38,7 @@ IRRELEVANT = re.compile(
 )
 # Set against what is already here, which says nothing about the episodes that are missing.
 OWNED = re.compile(r"Existing file|Episode file on disk|grab event in history|in queue|grabbed and imported")
+EPISODE = re.compile(r"S\d+ ?E\d+| - \d+", re.I)
 REJECTION = re.compile(r"(?:^|, )\[(?:Permanent|Temporary)\] ")
 # A search can turn up a dozen different messages; the page has room for a few.
 SHOWN = 2
@@ -49,14 +50,16 @@ def reason(releases):
         return None
     if not releases:
         return "No copies found"
-    relevant = [r for r in releases.values() if not IRRELEVANT.search(r)]
+    relevant = [
+        r for t, r in releases.items() if not IRRELEVANT.search(r) and not (OWNED.search(r) and EPISODE.search(t))
+    ]
     count = Counter(m for r in relevant or releases.values() for m in dict.fromkeys(REJECTION.split(r)) if m)
     messages = [m for m, _ in count.most_common()]
     if relevant:
         messages = [m for m in messages if not OWNED.search(m)] or messages
     else:
         # Nothing else held against another title or season says anything about this one.
-        messages = [m for m in messages if IRRELEVANT.search(m)]
+        messages = [m for m in messages if IRRELEVANT.search(m) or OWNED.search(m)]
     lines = [f"{m} ({count[m]} release{'s' if count[m] > 1 else ''})" for m in messages[:SHOWN]]
     if len(messages) > SHOWN:
         lines.append(f"{len(messages) - SHOWN} more")
