@@ -127,6 +127,7 @@ in
     caddy.serviceConfig.LoadCredential = [
       "cloudflare-api-token:${config.age.secrets.cloudflare-api-token.path}"
       "sonarr-api-key:${config.age.secrets.sonarr-api-key.path}"
+      "radarr-api-key:${config.age.secrets.radarr-api-key.path}"
     ];
   };
 }

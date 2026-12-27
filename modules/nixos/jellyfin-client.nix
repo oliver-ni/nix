@@ -37,12 +37,12 @@ in
       reverse_proxy localhost:5055
     }
 
-    # Read-only Sonarr diagnostics for the requests page, keyed server-side
-    # and open only to browsers holding a Seerr session (Sonarr itself has no
-    # login). Mirrors docker/proxies.sh in the client repo.
+    # Read-only Sonarr and Radarr rows for the client, keyed server-side and
+    # open only to browsers holding a Seerr session (the arrs themselves have
+    # no login). Mirrors docker/proxies.sh in the client repo.
     @sonarr {
       method GET
-      path_regexp ^/sonarr/api/v3/(system/status|series/[0-9]+|episode|queue)$
+      path_regexp ^/sonarr/api/v3/(system/status|series(/[0-9]+)?|episode|queue)$
     }
     handle @sonarr {
       import seerr_session
@@ -53,6 +53,22 @@ in
       }
     }
     handle /sonarr/* {
+      respond 404
+    }
+
+    @radarr {
+      method GET
+      path_regexp ^/radarr/api/v3/(movie|queue)$
+    }
+    handle @radarr {
+      import seerr_session
+      uri strip_prefix /radarr
+      reverse_proxy localhost:7878 {
+        header_up X-Api-Key {file./run/credentials/caddy.service/radarr-api-key}
+        header_up -Cookie
+      }
+    }
+    handle /radarr/* {
       respond 404
     }
 
