@@ -37,6 +37,10 @@ let
       '';
     };
   };
+
+  requestReasons = pkgs.writers.writePython3Bin "request-reasons" {
+    flakeIgnore = [ "E501" ];
+  } (builtins.readFile ./media/request-reasons.py);
 in
 {
   # The arrs run without their own login, so they bind to loopback and are
@@ -236,9 +240,45 @@ in
 
     services = {
       jellyfin.serviceConfig.UMask = lib.mkForce "0002";
+
+      # Turns the arrs' debug logs into why each search downloaded nothing (see
+      # the script); jellyfin-client.nix serves the result to the requests page.
+      # Runs as caddy, which has to read it.
+      request-reasons = {
+        description = "Collect why Sonarr and Radarr turned releases down";
+        after = [
+          "sonarr.service"
+          "radarr.service"
+        ];
+        environment = {
+          ARRS = builtins.toJSON {
+            sonarr = "http://localhost:8989";
+            radarr = "http://localhost:7878";
+          };
+          OUTPUT = "/var/lib/request-reasons/request-reasons.json";
+        };
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = "${requestReasons}/bin/request-reasons";
+          User = "caddy";
+          StateDirectory = "request-reasons";
+          LoadCredential = [
+            "sonarr-api-key:${config.age.secrets.sonarr-api-key.path}"
+            "radarr-api-key:${config.age.secrets.radarr-api-key.path}"
+          ];
+        };
+      };
     }
     // arrApiKeyUnits "sonarr"
     // arrApiKeyUnits "radarr"
     // arrApiKeyUnits "prowlarr";
+
+    timers.request-reasons = {
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnBootSec = "3m";
+        OnUnitInactiveSec = "5m";
+      };
+    };
   };
 }
