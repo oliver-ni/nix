@@ -1,10 +1,10 @@
-"""Everyone's place in a show, for the client's episode list and grid.
+"""What everyone has watched of a show, for the client's episode list and grid.
 
 Jellyfin gives a user only their own progress, so this asks as an admin:
 
-  GET /<series id>  [{"userId", "name", "episodeId", "percent"}], one row per
-                    person who has played any of it, at the episode they played
-                    last; percent is 100 once they have watched it
+  GET /<series id>  [{"userId", "name", "episodes": {<episode id>: percent}}],
+                    one entry per person who has played any of it; percent is
+                    100 once they have watched the episode
 
 The caller's own Authorization header has to open the series in Jellyfin first,
 so only people who can see a show learn who is watching it.
@@ -33,35 +33,36 @@ def jellyfin(path, authorization=ADMIN, **query):
         return json.load(res)
 
 
-def place(user, series):
-    """The episode `user` played last; a season marked watched at once counts as its last episode."""
-    items = jellyfin(
+def played(user, series, filter):
+    return jellyfin(
         "/Items",
         userId=user["Id"],
         parentId=series,
         recursive="true",
         includeItemTypes="Episode",
-        sortBy="DatePlayed,ParentIndexNumber,IndexNumber",
-        sortOrder="Descending",
-        limit=1,
+        filters=filter,
         enableImages="false",
         enableTotalRecordCount="false",
     )["Items"]
-    data = items[0]["UserData"] if items else {}
-    if not data.get("LastPlayedDate"):
-        return None
+
+
+def progress(user, series):
+    # Jellyfin ANDs filters, so watched and partly watched take a request each. An
+    # episode being rewatched is in both, and one of unknown length has no percentage.
+    started = played(user, series, "IsResumable")
+    watched = played(user, series, "IsPlayed")
     return {
         "userId": user["Id"],
         "name": user["Name"],
-        "episodeId": items[0]["Id"],
-        "percent": round(data.get("PlayedPercentage") or (100 if data["Played"] else 0)),
+        "episodes": {i["Id"]: round(i["UserData"].get("PlayedPercentage", 0)) for i in started}
+        | {i["Id"]: 100 for i in watched},
     }
 
 
-def places(series):
+def everyone(series):
     users = jellyfin("/Users", isDisabled="false")
     with ThreadPoolExecutor(8) as pool:
-        return [p for p in pool.map(lambda u: place(u, series), users) if p]
+        return [p for p in pool.map(lambda u: progress(u, series), users) if p["episodes"]]
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -79,7 +80,7 @@ class Handler(BaseHTTPRequestHandler):
         if item["Type"] != "Series":
             return self.send_error(404)
         try:
-            body = json.dumps(places(m[1])).encode()
+            body = json.dumps(everyone(m[1])).encode()
         except Exception as e:
             return self.fail(e)
         self.send_response(200)
