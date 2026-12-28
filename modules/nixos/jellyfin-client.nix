@@ -17,7 +17,10 @@ let
   };
 
   watchProgress = pkgs.writers.writePython3Bin "watch-progress" {
-    flakeIgnore = [ "E501" ];
+    flakeIgnore = [
+      "E501"
+      "W503"
+    ];
   } (builtins.readFile ./jellyfin-client/watch-progress.py);
 in
 {
