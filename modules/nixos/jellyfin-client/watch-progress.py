@@ -47,16 +47,15 @@ def played(user, series, filter):
 
 
 def progress(user, series):
-    # Jellyfin ANDs filters, so watched and partly watched take a request each.
-    items = played(user, series, "IsPlayed") + played(user, series, "IsResumable")
+    # Jellyfin ANDs filters, so watched and partly watched take a request each. An
+    # episode being rewatched is in both, and one of unknown length has no percentage.
+    started = played(user, series, "IsResumable")
+    watched = played(user, series, "IsPlayed")
     return {
         "userId": user["Id"],
         "name": user["Name"],
-        # A rewatch leaves a played episode with a percentage of its own.
-        "episodes": {
-            i["Id"]: 100 if i["UserData"]["Played"] else round(i["UserData"]["PlayedPercentage"])
-            for i in items
-        },
+        "episodes": {i["Id"]: round(i["UserData"].get("PlayedPercentage", 0)) for i in started}
+        | {i["Id"]: 100 for i in watched},
     }
 
 
