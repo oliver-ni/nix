@@ -52,7 +52,11 @@ def progress(user, series):
     return {
         "userId": user["Id"],
         "name": user["Name"],
-        "episodes": {i["Id"]: round(i["UserData"].get("PlayedPercentage") or 100) for i in items},
+        # A rewatch leaves a played episode with a percentage of its own.
+        "episodes": {
+            i["Id"]: 100 if i["UserData"]["Played"] else round(i["UserData"]["PlayedPercentage"])
+            for i in items
+        },
     }
 
 
