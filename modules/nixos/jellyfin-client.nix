@@ -61,6 +61,21 @@ in
         header_up -Cookie
       }
     }
+    # Imports only: other history events carry download links with Prowlarr's
+    # API key in them.
+    @sonarr-imports {
+      method GET
+      path /sonarr/api/v3/history/series
+      vars_regexp {query} ^seriesId=[0-9]+&eventType=3$
+    }
+    handle @sonarr-imports {
+      import seerr_session
+      uri strip_prefix /sonarr
+      reverse_proxy localhost:8989 {
+        header_up X-Api-Key {file./run/credentials/caddy.service/sonarr-api-key}
+        header_up -Cookie
+      }
+    }
     handle /sonarr/* {
       respond 404
     }
