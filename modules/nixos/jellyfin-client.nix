@@ -135,16 +135,23 @@ in
   age.secrets.jellyfin-api-key.file = ../../secrets/jellyfin-api-key.age;
   systemd.services.watch-progress = {
     description = "Other people's watch progress for jellyfin-client";
-    after = [ "jellyfin.service" ];
+    after = [
+      "jellyfin.service"
+      "kanidm.service"
+    ];
     wantedBy = [ "multi-user.target" ];
     environment = {
       JELLYFIN_URL = "http://127.0.0.1:8096";
+      KANIDM_URL = "https://accounts.ochazuke.org";
       PORT = "4569";
     };
     serviceConfig = {
       ExecStart = "${watchProgress}/bin/watch-progress";
       DynamicUser = true;
-      LoadCredential = "jellyfin-api-key:${config.age.secrets.jellyfin-api-key.path}";
+      LoadCredential = [
+        "jellyfin-api-key:${config.age.secrets.jellyfin-api-key.path}"
+        "kanidm-token:/var/lib/kanidm/watch-progress-token"
+      ];
       Restart = "on-failure";
     };
   };
