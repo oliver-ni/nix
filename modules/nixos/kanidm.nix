@@ -42,13 +42,19 @@ let
 
   # A read-only token for watch-progress (jellyfin-client.nix) to look up
   # people's names; the group is the narrowest built-in one that can list them.
-  # Delete the file and restart kanidm.service to get a new one.
+  # Delete the file and restart kanidm.service to get a new one. A failure here
+  # would stop Kanidm, so it leaves the file empty, to be retried on next start.
   watchProgressToken = ''
     token=/var/lib/kanidm/watch-progress-token
     if [ ! -s "$token" ]; then
       kanidm service-account create watch-progress "Watch progress" idm_admins || true
-      kanidm group add-members idm_people_pii_read watch-progress
-      (umask 077 && kanidm service-account api-token generate watch-progress names | tail -n 1 > "$token")
+      (
+        umask 077
+        {
+          kanidm group add-members idm_people_pii_read watch-progress >&2 &&
+            kanidm service-account api-token generate watch-progress names
+        } | tail -n 1 > "$token"
+      ) || : > "$token" || true
     fi
   '';
 
