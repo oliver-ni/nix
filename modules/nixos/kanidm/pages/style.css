@@ -65,12 +65,24 @@ form > label:has([type="password"]),
   animation-name: fade;
 }
 
+/* Unseen but not `opacity: 0`: Bitwarden won't fill fields it counts as hidden. */
 form > .offstage {
   position: absolute;
-  width: 300px;
-  opacity: 0;
+  z-index: -1;
+  inset: 0 0 auto;
+  color: transparent;
   pointer-events: none;
   animation: none;
+}
+
+.offstage input {
+  background: none;
+  color: transparent;
+  caret-color: transparent;
+}
+
+.offstage input:is(:autofill, :-webkit-autofill) {
+  clip-path: inset(50%);
 }
 
 @keyframes fade {
@@ -166,6 +178,7 @@ h1 {
 form,
 .added {
   position: relative;
+  z-index: 0;
   display: grid;
   gap: 14px;
 }

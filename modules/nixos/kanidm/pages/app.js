@@ -544,18 +544,16 @@ function passkeyName(existing) {
 function newPassword(status) {
   show(
     status.primary ? "Change password" : "Set a password",
-    status.spn.split("@")[0],
+    null,
     form(
       [
-        // Tells password managers which account the new password is for.
-        h("input", {
+        // In the form so password managers save it with the password.
+        field("Username", {
           name: "username",
           autocomplete: "username",
-          className: "offstage",
           value: status.spn.split("@")[0],
           readOnly: true,
           tabIndex: -1,
-          ariaHidden: "true",
         }),
         field("Password", { name: "password", type: "password", autocomplete: "new-password" }),
         field("Repeat password", { name: "repeat", type: "password", autocomplete: "new-password" }),
