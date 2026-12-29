@@ -194,6 +194,20 @@ in
           ];
         };
 
+        # Home Assistant (home-assistant.nix). Admins only: it controls the house.
+        home-assistant = {
+          displayName = "Home Assistant";
+          originUrl = "https://ha.${domain}/auth/oidc/callback";
+          originLanding = "https://ha.${domain}";
+          public = true;
+          preferShortUsername = true;
+          scopeMaps.ochazuke_admins = [
+            "openid"
+            "profile"
+            "groups"
+          ];
+        };
+
         # oauth2-proxy in front of PancakeSlicer (pancakeslicer.nix). Admins
         # only: whoever gets in can start prints.
         slicer = {
