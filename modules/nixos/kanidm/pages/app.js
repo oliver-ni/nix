@@ -37,7 +37,7 @@ const api = async (path, body) => (await send(path, body)).data;
 function show(title, subtitle, ...children) {
   document.title = title;
   main.replaceChildren(
-    h("span", { className: "brand", textContent: "🍵" }),
+    h("p", { className: "site", textContent: "ochazuke" }),
     h("h1", { textContent: title }),
     ...(subtitle ? [h("p", { className: "muted", textContent: subtitle })] : []),
     ...children.filter(Boolean),
