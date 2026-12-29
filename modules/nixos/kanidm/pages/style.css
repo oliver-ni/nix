@@ -65,20 +65,29 @@ form > label:has([type="password"]),
   animation-name: fade;
 }
 
-/* Unseen but not `opacity: 0`: Bitwarden won't fill fields it counts as hidden. */
+/* An invisible strip in the card's bottom margin. Bitwarden only fills a box that
+   is at least 10px tall, not transparent, and not behind anything. */
 form > .offstage {
   position: absolute;
-  z-index: -1;
-  inset: 0 0 auto;
-  color: transparent;
-  pointer-events: none;
+  inset: auto 0 -16px;
+  height: 12px;
+  overflow: hidden;
+  gap: 0;
+  font-size: 0;
   animation: none;
 }
 
 .offstage input {
+  height: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
   background: none;
   color: transparent;
   caret-color: transparent;
+  cursor: default;
 }
 
 .offstage input:is(:autofill, :-webkit-autofill) {
@@ -178,7 +187,6 @@ h1 {
 form,
 .added {
   position: relative;
-  z-index: 0;
   display: grid;
   gap: 14px;
 }

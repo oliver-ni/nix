@@ -555,7 +555,13 @@ function newPassword(status) {
           readOnly: true,
           tabIndex: -1,
         }),
-        field("Password", { name: "password", type: "password", autocomplete: "new-password" }),
+        field("Password", {
+          name: "password",
+          type: "password",
+          autocomplete: "new-password",
+          // Bitwarden only saves a username it has seen an input event from.
+          onchange: (e) => e.target.form.elements.username.dispatchEvent(new Event("input")),
+        }),
         field("Repeat password", { name: "repeat", type: "password", autocomplete: "new-password" }),
       ],
       "Continue",
