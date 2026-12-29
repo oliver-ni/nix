@@ -71,6 +71,11 @@ let
       websockets
     ]);
     ignoreVersionRequirement = [ "websockets" ];
+
+    # The fountain's go2rtc source is a Home Assistant address signed with a
+    # key that changes on every start. Unpatched, a source left in go2rtc by
+    # an earlier run counts as current and the camera stays blank.
+    patches = [ ./home-assistant/petkit.patch ];
   };
 
   # go2rtc with a petlibro:// source for the feeder's camera, which speaks a
@@ -135,6 +140,10 @@ let
       cp -r ${pkgs.home-assistant.src}/homeassistant/components/litterrobot $out/custom_components/
       chmod -R u+w $out
       cd $out/custom_components/litterrobot
+      # The source has only strings.json; entity names, and so entity ids,
+      # come from the translations built from it.
+      cp -r ${pkgs.home-assistant}/${python3Packages.python.sitePackages}/homeassistant/components/litterrobot/translations .
+      test -s translations/en.json
       cp ${./home-assistant/litterrobot-camera.py} camera.py
       cp ${./home-assistant/litterrobot-clips.py} clips.py
       substituteInPlace __init__.py \

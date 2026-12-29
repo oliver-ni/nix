@@ -57,7 +57,13 @@ views:
               - binary_sensor.eversweet_ultra_ai_waste_tank_full
               - sensor.eversweet_ultra_ai_filter_left_days
               - sensor.eversweet_ultra_ai_drink_times
-              - sensor.eversweet_ultra_ai_average_drink_time
+              # Exists only once PETKIT has reported a value.
+              - type: conditional
+                conditions:
+                  - entity: sensor.eversweet_ultra_ai_average_drink_time
+                    state_not: unavailable
+                row:
+                  entity: sensor.eversweet_ultra_ai_average_drink_time
               - sensor.eversweet_ultra_ai_last_pet_to_drink
           - type: entities
             title: Controls
