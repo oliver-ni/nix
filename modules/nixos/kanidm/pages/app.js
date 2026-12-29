@@ -207,16 +207,40 @@ async function challenge(username, state) {
 }
 
 async function getPasskey({ publicKey }) {
-  const credential = await navigator.credentials.get({
-    publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(publicKey),
-  });
-  return forKanidm(credential);
+  return forKanidm(
+    await navigator.credentials.get({
+      publicKey: {
+        ...publicKey,
+        challenge: bytes(publicKey.challenge),
+        allowCredentials: withBytes(publicKey.allowCredentials),
+      },
+    }),
+  );
 }
 
-// Kanidm names the extensions field differently from the browser.
-function forKanidm(credential) {
-  const { clientExtensionResults, ...json } = credential.toJSON();
-  return { ...json, extensions: clientExtensionResults };
+// WebAuthn takes and returns binary, Kanidm base64url. The browser's own
+// converters (parseRequestOptionsFromJSON, toJSON) are missing in Safari
+// before 18.4.
+const bytes = (text) =>
+  Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+const text = (buffer) =>
+  btoa(String.fromCharCode(...new Uint8Array(buffer)))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+const withBytes = (credentials = []) => credentials.map((c) => ({ ...c, id: bytes(c.id) }));
+
+function forKanidm({ id, rawId, type, response }) {
+  const fields = ["clientDataJSON", "attestationObject", "authenticatorData", "signature", "userHandle"];
+  return {
+    id,
+    rawId: text(rawId),
+    type,
+    response: Object.fromEntries(
+      fields.filter((f) => response[f]).map((f) => [f, text(response[f])]),
+    ),
+    extensions: {},
+  };
 }
 
 // --- App approval ----------------------------------------------------------
@@ -355,16 +379,33 @@ function account(status) {
 }
 
 async function addPasskey() {
-  const { mfaregstate } = await update("passkeyinit");
+  const { mfaregstate, passkeys } = await update("passkeyinit");
+  const { publicKey } = mfaregstate.Passkey;
   try {
     const credential = await navigator.credentials.create({
-      publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(mfaregstate.Passkey.publicKey),
+      publicKey: {
+        ...publicKey,
+        challenge: bytes(publicKey.challenge),
+        user: { ...publicKey.user, id: bytes(publicKey.user.id) },
+        excludeCredentials: withBytes(publicKey.excludeCredentials),
+      },
     });
-    account(await update({ passkeyfinish: ["Passkey", forKanidm(credential)] }));
+    account(await update({ passkeyfinish: [passkeyName(passkeys), forKanidm(credential)] }));
   } catch (err) {
     await update("cancelmfareg");
     throw err;
   }
+}
+
+// Tells passkeys apart when removing one: "iPhone passkey", "iPhone passkey 2".
+function passkeyName(existing) {
+  const device =
+    navigator.userAgent.match(/iPhone|iPad|Android|Macintosh|Windows|Linux/)?.[0] ?? "";
+  const name = `${device.replace("Macintosh", "Mac")} passkey`.trim();
+  const taken = existing.map((k) => k.tag);
+  let candidate = name;
+  for (let n = 2; taken.includes(candidate); n++) candidate = `${name} ${n}`;
+  return candidate;
 }
 
 function newPassword(status) {
