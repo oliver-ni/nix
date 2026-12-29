@@ -20,12 +20,12 @@ let
     kanidm login
   '';
 
-  # kanidm-provision cannot set account policy, so it is applied with the CLI
-  # after provisioning. The strictest policy across a person's groups wins and
-  # idm_all_persons defaults to MFA, so that is where password-only logins have
-  # to be allowed; passkeys and TOTP stay optional.
-  accountPolicy = pkgs.writeShellApplication {
-    name = "kanidm-account-policy";
+  # kanidm-provision cannot set account policy or make service accounts, so both
+  # are done with the CLI after provisioning. The strictest policy across a
+  # person's groups wins and idm_all_persons defaults to MFA, so that is where
+  # password-only logins have to be allowed; passkeys and TOTP stay optional.
+  setup = pkgs.writeShellApplication {
+    name = "kanidm-setup";
     runtimeInputs = [ config.services.kanidm.package ];
     text = ''
       export HOME
@@ -36,8 +36,27 @@ let
       export KANIDM_ACCEPT_INVALID_CERTS=true
       ${loginAsIdmAdmin "cat"}
       kanidm group account-policy credential-type-minimum idm_all_persons any
+      ${watchProgressToken}
     '';
   };
+
+  # A read-only token for watch-progress (jellyfin-client.nix) to look up
+  # people's names; the group is the narrowest built-in one that can list them.
+  # Delete the file and restart kanidm.service to get a new one. A failure here
+  # would stop Kanidm, so it leaves the file empty, to be retried on next start.
+  watchProgressToken = ''
+    token=/var/lib/kanidm/watch-progress-token
+    if [ ! -s "$token" ]; then
+      kanidm service-account create watch-progress "Watch progress" idm_admins || true
+      (
+        umask 077
+        {
+          kanidm group add-members idm_people_pii_read watch-progress >&2 &&
+            kanidm service-account api-token generate watch-progress names
+        } | tail -n 1 > "$token"
+      ) || : > "$token" || true
+    fi
+  '';
 
   # Creates a person, puts them in the group the OAuth2 clients admit, and
   # prints a one-time link where they set their own password or passkey. Komga
@@ -211,7 +230,7 @@ in
     };
   };
 
-  systemd.services.kanidm.serviceConfig.ExecStartPost = lib.mkAfter [ (lib.getExe accountPolicy) ];
+  systemd.services.kanidm.serviceConfig.ExecStartPost = lib.mkAfter [ (lib.getExe setup) ];
 
   systemd.services.kanidm-tls = {
     before = [ "kanidm.service" ];

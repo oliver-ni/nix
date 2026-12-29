@@ -4,7 +4,8 @@ Jellyfin gives a user only their own progress, so this asks as an admin:
 
   GET /<series id>  [{"userId", "name", "episodes": {<episode id>: percent}}],
                     one entry per person who has played any of it; percent is
-                    100 once they have watched the episode
+                    100 once they have watched the episode; name is their
+                    display name in Kanidm, or their username without one
 
 The caller's own Authorization header has to open the series in Jellyfin first,
 so only people who can see a show learn who is watching it.
@@ -22,15 +23,30 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 JELLYFIN_URL = os.environ["JELLYFIN_URL"]
+KANIDM_URL = os.environ["KANIDM_URL"]
 PORT = int(os.environ["PORT"])
-API_KEY = (Path(os.environ["CREDENTIALS_DIRECTORY"]) / "jellyfin-api-key").read_text().strip()
-ADMIN = f'MediaBrowser Token="{API_KEY}"'
+CREDENTIALS = Path(os.environ["CREDENTIALS_DIRECTORY"])
+ADMIN = f'MediaBrowser Token="{(CREDENTIALS / "jellyfin-api-key").read_text().strip()}"'
+KANIDM = f'Bearer {(CREDENTIALS / "kanidm-token").read_text().strip()}'
+
+
+def get(url, authorization, timeout=30):
+    with urlopen(Request(url, headers={"Authorization": authorization}), timeout=timeout) as res:
+        return json.load(res)
 
 
 def jellyfin(path, authorization=ADMIN, **query):
-    req = Request(f"{JELLYFIN_URL}{path}?{urlencode(query)}", headers={"Authorization": authorization})
-    with urlopen(req, timeout=30) as res:
-        return json.load(res)
+    return get(f"{JELLYFIN_URL}{path}?{urlencode(query)}", authorization)
+
+
+def display_names():
+    """By username, which is what Jellyfin's users and Kanidm's people share."""
+    try:
+        people = get(f"{KANIDM_URL}/v1/person", KANIDM, timeout=5)
+        return {p["attrs"]["name"][0]: p["attrs"]["displayname"][0] for p in people}
+    except Exception as e:
+        print(f"no display names: {e}", file=sys.stderr)
+        return {}
 
 
 def played(user, series, filter):
@@ -46,14 +62,14 @@ def played(user, series, filter):
     )["Items"]
 
 
-def progress(user, series):
+def progress(user, series, names):
     # Jellyfin ANDs filters, so watched and partly watched take a request each. An
     # episode being rewatched is in both, and one of unknown length has no percentage.
     started = played(user, series, "IsResumable")
     watched = played(user, series, "IsPlayed")
     return {
         "userId": user["Id"],
-        "name": user["Name"],
+        "name": names.get(user["Name"].lower(), user["Name"]),
         "episodes": {i["Id"]: round(i["UserData"].get("PlayedPercentage", 0)) for i in started}
         | {i["Id"]: 100 for i in watched},
     }
@@ -61,8 +77,9 @@ def progress(user, series):
 
 def everyone(series):
     users = jellyfin("/Users", isDisabled="false")
+    names = display_names()
     with ThreadPoolExecutor(8) as pool:
-        return [p for p in pool.map(lambda u: progress(u, series), users) if p["episodes"]]
+        return [p for p in pool.map(lambda u: progress(u, series, names), users) if p["episodes"]]
 
 
 class Handler(BaseHTTPRequestHandler):
