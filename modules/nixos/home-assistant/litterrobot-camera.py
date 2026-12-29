@@ -6,7 +6,6 @@ import os
 import secrets
 import socket
 import struct
-import time
 from typing import Any, override
 
 from aiohttp import web
@@ -42,7 +41,6 @@ GO2RTC_RTSP_URL = "rtsp://127.0.0.1:18554"
 # relay candidate, its last (about 0.2 s after the answer), at most this long.
 # go2rtc gives up on the whole request after 5 s.
 WHEP_CANDIDATE_WAIT = 1.5
-PUBLIC_IP_MAX_AGE = 3600  # seconds
 _CAMERAS: HassKey[dict[str, "LitterRobotCamera"]] = HassKey("litterrobot_cameras")
 
 
@@ -161,7 +159,6 @@ class LitterRobotCamera(LitterRobotEntity[LitterRobot5], Camera):
         Camera.__init__(self)
         self._relay: CameraSignalingRelay | None = None
         self._public_ip: str | None = None
-        self._public_ip_time = 0.0
         self._whep_token = secrets.token_urlsafe(24)
         self._stream_name = f"litterrobot_{robot.serial}"
         self._registered = False
@@ -223,8 +220,9 @@ class LitterRobotCamera(LitterRobotEntity[LitterRobot5], Camera):
                 await relayed.wait()
         except TimeoutError:
             pass
-        if time.monotonic() - self._public_ip_time > PUBLIC_IP_MAX_AGE:
-            self.hass.async_create_task(self._async_refresh_public_ip())
+        # For the next request: the address changes rarely, and looking it up
+        # first would eat into go2rtc's 5 s.
+        self.hass.async_create_task(self._async_refresh_public_ip())
         lines = answer[0].replace("\r\n", "\n").strip().split("\n")
         # Candidates belong to the first media section; later ones may be rejected.
         media = [i for i, line in enumerate(lines) if line.startswith("m=")]
@@ -233,7 +231,6 @@ class LitterRobotCamera(LitterRobotEntity[LitterRobot5], Camera):
         return "\r\n".join(lines) + "\r\n"
 
     async def _async_refresh_public_ip(self) -> None:
-        self._public_ip_time = time.monotonic()
         try:
             session = await self.robot.get_camera_client().generate_session(
                 auto_start=False
