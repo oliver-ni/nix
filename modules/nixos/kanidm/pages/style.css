@@ -1,0 +1,377 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+[hidden],
+[role="alert"]:empty {
+  display: none !important;
+}
+
+body {
+  min-height: 100dvh;
+  display: grid;
+  /* Anchored to the top so fields stay put when the card grows; password managers
+     place their icon once and don't follow a moving field. */
+  place-items: start center;
+  padding: clamp(24px, 14dvh, 140px) 16px 32px;
+  background: #f5f5f7;
+  color: #1d1d1f;
+  font: 15px/1.45 -apple-system, "Segoe UI", Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+main {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  width: 100%;
+  max-width: 420px;
+  padding: 44px 40px 36px;
+  border-radius: 32px;
+  background: #fff;
+  box-shadow:
+    0 1px 2px #0000000a,
+    0 20px 60px -20px #00000026;
+  text-align: center;
+}
+
+main > *,
+main > form > *,
+.added > * {
+  animation: enter 0.38s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+:is(main, form, .added) > :nth-child(2) {
+  animation-delay: 0.03s;
+}
+
+:is(main, form, .added) > :nth-child(3) {
+  animation-delay: 0.06s;
+}
+
+:is(main, form, .added) > :nth-child(n + 4) {
+  animation-delay: 0.09s;
+}
+
+/* Their children animate instead. */
+main > form,
+form > .added {
+  animation: none;
+}
+
+form > label:has([type="password"]),
+.added > label {
+  animation-name: fade;
+}
+
+/* An invisible strip in the card's bottom margin. Bitwarden only fills a box that
+   is at least 10px tall, not transparent, and not behind anything. */
+form > .offstage {
+  position: absolute;
+  inset: auto 0 -16px;
+  height: 12px;
+  overflow: hidden;
+  gap: 0;
+  font-size: 0;
+  animation: none;
+}
+
+.offstage input {
+  height: 12px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  box-shadow: none;
+  background: none;
+  color: transparent;
+  caret-color: transparent;
+  cursor: default;
+}
+
+.offstage input:is(:autofill, :-webkit-autofill) {
+  clip-path: inset(50%);
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.site {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+  color: #6e6e73;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+
+.mark {
+  font-size: 60px;
+  line-height: 1;
+}
+
+.icon {
+  display: grid;
+  flex: none;
+  color: #6e6e73;
+}
+
+.icon svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.icon.chevron {
+  margin-left: auto;
+  color: #b4b4b9;
+}
+
+.icon.chevron svg {
+  width: 16px;
+  height: 16px;
+}
+
+.app {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: #fff;
+  color: #1d1d1f;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+h1 {
+  margin-bottom: 22px;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.022em;
+}
+
+.muted {
+  margin: -26px 0 18px;
+  color: #6e6e73;
+  overflow-wrap: anywhere;
+}
+
+form,
+.added {
+  position: relative;
+  display: grid;
+  gap: 14px;
+}
+
+.added:empty {
+  display: none;
+}
+
+.choice + .choice {
+  margin-top: -4px;
+}
+
+label {
+  display: grid;
+  gap: 6px;
+  color: #6e6e73;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+}
+
+input,
+button,
+.button {
+  width: 100%;
+  height: 48px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: 18px;
+  background: #f5f5f7;
+  color: #1d1d1f;
+  font: inherit;
+}
+
+input {
+  font-size: 16px;
+  font-weight: 400;
+}
+
+button,
+.button {
+  display: grid;
+  place-items: center;
+  background: #e8e8ed;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    opacity 0.15s,
+    scale 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+button:hover,
+.button:hover {
+  background: #dedee3;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.choice .icon {
+  color: inherit;
+}
+
+.choice .icon.chevron {
+  color: #86868b;
+}
+
+button.choice {
+  justify-content: center;
+}
+
+.or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #6e6e73;
+  font-size: 13px;
+}
+
+.or::before,
+.or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #00000014;
+}
+
+.primary {
+  background: #0071e3;
+  color: #fff;
+}
+
+.primary:hover {
+  background: #0066cc;
+}
+
+button:active,
+.button:active {
+  scale: 0.98;
+}
+
+.quiet {
+  justify-self: center;
+  width: auto;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #0066cc;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 32px;
+  text-decoration: none;
+}
+
+.quiet:hover {
+  background: none;
+  color: #1d1d1f;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+input {
+  transition:
+    border-color 0.15s,
+    outline-color 0.15s,
+    background 0.15s;
+}
+
+:focus-visible {
+  border-color: #0071e3;
+  outline: 3px solid #0071e333;
+}
+
+input:focus-visible {
+  background: #fff;
+}
+
+[role="alert"] {
+  color: #d70015;
+  font-size: 14px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 0 18px;
+  border-radius: 18px;
+  background: #f5f5f7;
+}
+
+.row .muted {
+  margin: 0;
+}
+
+.row .value {
+  flex: 1;
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+}
+
+.row button {
+  margin-left: auto;
+}
+
+.qr {
+  width: 200px;
+  height: 200px;
+  justify-self: center;
+}
+
+code {
+  color: #6e6e73;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  user-select: all;
+}

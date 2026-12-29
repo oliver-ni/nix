@@ -1,4 +1,9 @@
-{ inputs, pkgs, ... }:
+{
+  config,
+  inputs,
+  pkgs,
+  ...
+}:
 
 let
   # oliver-ni/jellyfin-client: a static SPA. The Jellyfin URL is baked in so
@@ -10,6 +15,13 @@ let
     ssoProvider = "ochazuke";
     brandMark = "🍵";
   };
+
+  watchProgress = pkgs.writers.writePython3Bin "watch-progress" {
+    flakeIgnore = [
+      "E501"
+      "W503"
+    ];
+  } (builtins.readFile ./jellyfin-client/watch-progress.py);
 in
 {
   # Lets a request through only with a valid Seerr session. The trailing `?`
@@ -37,12 +49,12 @@ in
       reverse_proxy localhost:5055
     }
 
-    # Read-only Sonarr diagnostics for the requests page, keyed server-side
-    # and open only to browsers holding a Seerr session (Sonarr itself has no
-    # login). Mirrors docker/proxies.sh in the client repo.
+    # Read-only Sonarr and Radarr rows for the client, keyed server-side and
+    # open only to browsers holding a Seerr session (the arrs themselves have
+    # no login). Mirrors docker/proxies.sh in the client repo.
     @sonarr {
       method GET
-      path_regexp ^/sonarr/api/v3/(system/status|series/[0-9]+|episode|queue)$
+      path_regexp ^/sonarr/api/v3/(system/status|series(/[0-9]+)?|episode|queue)$
     }
     handle @sonarr {
       import seerr_session
@@ -52,7 +64,38 @@ in
         header_up -Cookie
       }
     }
+    # Imports only: other history events carry download links with Prowlarr's
+    # API key in them.
+    @sonarr-imports {
+      method GET
+      path /sonarr/api/v3/history/series
+      vars_regexp {query} ^seriesId=[0-9]+&eventType=3$
+    }
+    handle @sonarr-imports {
+      import seerr_session
+      uri strip_prefix /sonarr
+      reverse_proxy localhost:8989 {
+        header_up X-Api-Key {file./run/credentials/caddy.service/sonarr-api-key}
+        header_up -Cookie
+      }
+    }
     handle /sonarr/* {
+      respond 404
+    }
+
+    @radarr {
+      method GET
+      path_regexp ^/radarr/api/v3/(movie|queue)$
+    }
+    handle @radarr {
+      import seerr_session
+      uri strip_prefix /radarr
+      reverse_proxy localhost:7878 {
+        header_up X-Api-Key {file./run/credentials/caddy.service/radarr-api-key}
+        header_up -Cookie
+      }
+    }
+    handle /radarr/* {
       respond 404
     }
 
@@ -74,6 +117,11 @@ in
       }
     }
 
+    # Where everyone is in a show; it checks the caller's Jellyfin token itself.
+    handle_path /watch-progress/* {
+      reverse_proxy 127.0.0.1:4569
+    }
+
     @assets path /assets/*
     header @assets Cache-Control "public, max-age=31536000, immutable"
 
@@ -82,4 +130,22 @@ in
       file_server
     }
   '';
+
+  # Everyone's place in a show, which Jellyfin only tells an admin.
+  age.secrets.jellyfin-api-key.file = ../../secrets/jellyfin-api-key.age;
+  systemd.services.watch-progress = {
+    description = "Other people's watch progress for jellyfin-client";
+    after = [ "jellyfin.service" ];
+    wantedBy = [ "multi-user.target" ];
+    environment = {
+      JELLYFIN_URL = "http://127.0.0.1:8096";
+      PORT = "4569";
+    };
+    serviceConfig = {
+      ExecStart = "${watchProgress}/bin/watch-progress";
+      DynamicUser = true;
+      LoadCredential = "jellyfin-api-key:${config.age.secrets.jellyfin-api-key.path}";
+      Restart = "on-failure";
+    };
+  };
 }

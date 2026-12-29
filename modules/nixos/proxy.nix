@@ -31,6 +31,21 @@ let
       }
     '') vpnOnly
   );
+
+  # Our own sign-in, app approval and account setup pages (kanidm/pages), shown
+  # in place of Kanidm's.
+  accountPages =
+    let
+      qrcode = pkgs.fetchurl {
+        url = "https://registry.npmjs.org/qrcode-generator/-/qrcode-generator-2.0.4.tgz";
+        hash = "sha256-AuLhipmpCwLa2UCFH1m3w8X9GrecvezoWVywYyiHgVk=";
+      };
+    in
+    pkgs.runCommand "account-pages" { } ''
+      mkdir $out
+      cp ${./kanidm/pages}/* $out
+      tar -xzOf ${qrcode} package/dist/qrcode.js > $out/qrcode.js
+    '';
 in
 {
   age.secrets.cloudflare-api-token.file = ../../secrets/cloudflare-api-token.age;
@@ -103,9 +118,50 @@ in
           # self-signed certificate; Caddy's X-Forwarded-For is what it logs.
           @accounts host accounts.${domain}
           handle @accounts {
-            reverse_proxy https://127.0.0.1:8443 {
-              transport http {
-                tls_insecure_skip_verify
+            @pages {
+              method GET HEAD
+              path /ui /ui/ /ui/login /ui/oauth2 /ui/reset /ui/apps /ui/profile /ui/update_credentials
+            }
+            handle @pages {
+              root ${accountPages}
+              rewrite /index.html
+              header {
+                Cache-Control no-cache
+                Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+                Referrer-Policy no-referrer
+                X-Content-Type-Options nosniff
+              }
+              file_server
+            }
+            handle_path /pages/* {
+              root ${accountPages}
+              header Cache-Control no-cache
+              header X-Content-Type-Options nosniff
+              file_server
+            }
+
+            # Kanidm's app approval API ignores its own session cookie and only
+            # reads a bearer token. The pages can't read that cookie, so Caddy
+            # passes it on, and only for requests those pages made.
+            @approve {
+              method POST
+              path /oauth2/authorise /oauth2/authorise/permit
+              header Origin https://accounts.${domain}
+            }
+            handle @approve {
+              reverse_proxy https://127.0.0.1:8443 {
+                header_up Authorization "Bearer {http.request.cookie.bearer}"
+                transport http {
+                  tls_insecure_skip_verify
+                }
+              }
+            }
+
+            handle {
+              reverse_proxy https://127.0.0.1:8443 {
+                transport http {
+                  tls_insecure_skip_verify
+                }
               }
             }
           }
@@ -127,6 +183,7 @@ in
     caddy.serviceConfig.LoadCredential = [
       "cloudflare-api-token:${config.age.secrets.cloudflare-api-token.path}"
       "sonarr-api-key:${config.age.secrets.sonarr-api-key.path}"
+      "radarr-api-key:${config.age.secrets.radarr-api-key.path}"
     ];
   };
 }

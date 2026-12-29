@@ -4,11 +4,13 @@ Neither app keeps why it rejected a release: the decisions of a search only go t
 log (on by default), which rolls over. This reads those logs through the apps' API, so it
 never causes a search, and keeps the latest run of each search in OUTPUT:
 
-  {"tv": {<Sonarr series id>: {"S02E05 (17)": {"at": <time>, "episodes": [<Sonarr episode ids>],
-     "releases": [{"title": "...", "rejections": ["WEBDL-720p is not wanted in profile"]}]}}},
-   "movie": {<Radarr movie id>: {"at": <time>, "releases": [...]}}}
+  [{"seriesId": 12, "seasonNumber": 2, "episodeNumber": 5, "absoluteEpisodeNumber": 17,
+    "episodeIds": [345], "at": <time>,
+    "releases": [{"title": "...", "rejections": ["WEBDL-720p is not wanted in profile"]}]},
+   {"movieId": 7, "at": <time>, "releases": [...]}]
 
-A season is searched as "S02". A release without rejections was accepted.
+The ids are Sonarr's and Radarr's, the numbers those searched for, null in a season's search.
+A release without rejections was accepted.
 """
 
 import json
@@ -26,7 +28,8 @@ CREDENTIALS = Path(os.environ["CREDENTIALS_DIRECTORY"])
 
 LINE = re.compile(r"(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d)\|\w+\|(\w+)\|(.*)")
 SEARCH = re.compile(r"Total of \d+ reports were found for \[(.*)\] from (\d+) indexers")
-EPISODES = re.compile(r"(.*) : (S(\d+)(?:E(\d+).*)?)")
+EPISODES = re.compile(r"(.*) : S(\d+)(?:E(\d+)(?: \((\d+)\))?.*)?")
+KEY = "movieId", "seriesId", "seasonNumber", "episodeNumber"
 DECISION = re.compile(r"Release '(.*)' from '.*?' (?:accepted|rejected for the following reasons: (.*))")
 REJECTION = re.compile(r"(?:^|, )\[(?:Permanent|Temporary)\] ")
 
@@ -71,7 +74,7 @@ class Arr:
         """Title -> id, without titles that two entries share: the log can't tell them apart."""
         entries = json.loads(self.get(path))
         count = Counter(e["title"] for e in entries)
-        return {e["title"]: str(e["id"]) for e in entries if count[e["title"]] == 1}
+        return {e["title"]: e["id"] for e in entries if count[e["title"]] == 1}
 
     def searches(self):
         files = [f for f in json.loads(self.get("log/file")) if ".debug" in f["filename"]]
@@ -81,12 +84,12 @@ class Arr:
 
 def films(arr):
     ids = arr.ids("movie")
-    return {ids[title]: search for title, search in arr.searches().items() if title in ids}
+    return [{"movieId": ids[title], **search} for title, search in arr.searches().items() if title in ids]
 
 
 def shows(arr):
     ids = arr.ids("series")
-    out = {}
+    out = []
     episodes = {}
     for name, search in arr.searches().items():
         if not (m := EPISODES.fullmatch(name)) or m[1] not in ids:
@@ -94,8 +97,15 @@ def shows(arr):
         series = ids[m[1]]
         if series not in episodes:
             episodes[series] = json.loads(arr.get(f"episode?seriesId={series}"))
-        search["episodes"] = [e["id"] for e in episodes[series] if covers(m[3], m[4], search["at"], e)]
-        out.setdefault(series, {})[m[2]] = search
+        season, number, absolute = (n and int(n) for n in m.groups()[1:])
+        out.append({
+            "seriesId": series,
+            "seasonNumber": season,
+            "episodeNumber": number,
+            "absoluteEpisodeNumber": absolute,
+            "episodeIds": [e["id"] for e in episodes[series] if covers(m[2], m[3], search["at"], e)],
+            **search,
+        })
     return out
 
 
@@ -116,20 +126,16 @@ def covers(season, number, at, episode):
 
 
 def main():
-    out = json.loads(OUTPUT.read_text()) if OUTPUT.exists() else {"tv": {}, "movie": {}}
+    out = json.loads(OUTPUT.read_text()) if OUTPUT.exists() else []
     failed = False
     for name in ARRS:
         try:
-            if name == "sonarr":
-                for series, found in shows(Arr(name)).items():
-                    out["tv"].setdefault(series, {}).update(found)
-            else:
-                out["movie"].update(films(Arr(name)))
+            out += shows(Arr(name)) if name == "sonarr" else films(Arr(name))
         except OSError as e:
             print(f"{name}: {e}", file=sys.stderr)
             failed = True
     temp = OUTPUT.with_suffix(".tmp")
-    temp.write_text(json.dumps(out))
+    temp.write_text(json.dumps(list({tuple(s.get(k) for k in KEY): s for s in out}.values())))
     temp.replace(OUTPUT)
     sys.exit(failed)
 
