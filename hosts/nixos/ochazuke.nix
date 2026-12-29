@@ -47,6 +47,17 @@
       monthly = 0;
       yearly = 0;
     };
+
+    # The photo archive has no second copy on this box. Its snapshots undo a
+    # deletion or a bad edit, but are lost with the pool.
+    datasets."tank/photos" = {
+      autosnap = true;
+      autoprune = true;
+      hourly = 0;
+      daily = 30;
+      monthly = 0;
+      yearly = 0;
+    };
   };
 
   services.syncoid = {
