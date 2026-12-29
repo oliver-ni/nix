@@ -280,7 +280,7 @@ async function confirm(action) {
   show("Confirm it’s you", null, page, alertLine(), back);
 }
 
-function signIn(username = "") {
+function signIn(username = "", note = null) {
   const added = h("div", { className: "added" });
   const usePassword = choice("password", "Use a password");
   usePassword.type = "submit";
@@ -410,7 +410,7 @@ function signIn(username = "") {
     };
   }
 
-  show("Sign in", null, page, alertLine());
+  show("Sign in", note, page, alertLine());
 }
 
 async function getPasskey({ publicKey }) {
@@ -615,9 +615,18 @@ function account(status) {
         "Save",
         async () => {
           await api("/v1/credential/_commit", session);
-          if (privileged()) return location.assign("/ui/profile");
-          history.replaceState(null, "", "/ui/login");
-          signIn(usernameOf(status));
+          if (!privileged()) {
+            history.replaceState(null, "", "/ui/login");
+            return signIn(usernameOf(status));
+          }
+          history.replaceState(null, "", "/ui/profile");
+          try {
+            await profile();
+          } catch (err) {
+            // Kanidm ends the sessions a changed password or passkey had started.
+            if (err.status !== 401) throw err;
+            signIn(usernameOf(status), "Saved. Sign in again.");
+          }
         },
         "primary",
       ),
