@@ -160,7 +160,7 @@ index 8aa7b9a..e110eb8 100644
      host = (entry.options.get(CONF_CAMERA_HOST) or "").strip() or None
      enabled = entry.options.get(IntegrationSetting.CAMERA_STREAM, IntegrationSetting.CAMERA_STREAM.default)
 diff --git a/custom_components/petlibro/devices/feeders/granary_2_vision_feeder.py b/custom_components/petlibro/devices/feeders/granary_2_vision_feeder.py
-index b1e15b7..1081303 100644
+index b1e15b7..64268be 100644
 --- a/custom_components/petlibro/devices/feeders/granary_2_vision_feeder.py
 +++ b/custom_components/petlibro/devices/feeders/granary_2_vision_feeder.py
 @@ -1,5 +1,10 @@
@@ -174,7 +174,7 @@ index b1e15b7..1081303 100644
  
  from ...exceptions import PetLibroAPIError
  from .granary_smart_camera_feeder import GranarySmartCameraFeeder
-@@ -21,9 +26,29 @@ class Granary2VisionFeeder(GranarySmartCameraFeeder):
+@@ -21,9 +26,41 @@ class Granary2VisionFeeder(GranarySmartCameraFeeder):
      reuses its entities. Can be split into a standalone class if desired.
      """
  
@@ -195,8 +195,20 @@ index b1e15b7..1081303 100644
 +        if self._no_plan_list:
 +            try:
 +                plans, today = await self.api.device_calendar_feeding_plan(self.serial)
++                # Plans that start later count for the next feed, not for today's schedule.
++                this_day = dt_util.now().date().isoformat()
++                started = [
++                    plan for plan in plans
++                    if (plan.get("startExecutionDay") or this_day) <= this_day
++                ]
 +                self._calendar_plan = (
-+                    {"feedingPlan": plans, "getfeedingplantoday": today} if plans else {}
++                    {
++                        "feedingPlan": started,
++                        "getfeedingplantoday": today,
++                        "calendarFeedingPlan": plans,
++                    }
++                    if plans
++                    else {}
 +                )
 +                self.update_data(self._calendar_plan or {"feedingPlan": []})
 +            except PetLibroAPIError as err:
@@ -204,7 +216,7 @@ index b1e15b7..1081303 100644
          try:
              free_feeding_setting = await self.api.device_get_free_feeding_setting(self.serial)
              self.update_data({
-@@ -51,6 +76,40 @@ class Granary2VisionFeeder(GranarySmartCameraFeeder):
+@@ -51,6 +88,40 @@ class Granary2VisionFeeder(GranarySmartCameraFeeder):
              self.update_data({"dataRealInfo": {}})
              _LOGGER.error(f"Error refreshing data real info for Granary2VisionFeeder: {err}")
  
@@ -215,7 +227,7 @@ index b1e15b7..1081303 100644
 +            return super().get_next_feed
 +        now_utc = dt_util.now(dt_util.UTC)
 +        next_feed = {}
-+        for feed in self.feeding_plan_data.values():
++        for feed in self._data.get("calendarFeedingPlan", []):
 +            if not (feed.get("enable") and ":" in (feed.get("executionTime") or "")):
 +                continue
 +            timezone = ZoneInfo(feed.get("timezone") or "UTC")
@@ -245,7 +257,7 @@ index b1e15b7..1081303 100644
      @property
      def night_vision(self) -> str:
          """Return the current night vision mode.
-@@ -143,6 +202,16 @@ class Granary2VisionFeeder(GranarySmartCameraFeeder):
+@@ -143,6 +214,16 @@ class Granary2VisionFeeder(GranarySmartCameraFeeder):
          """Return whether this product uses combined single-bowl telemetry."""
          return self.bowl_mode == "SINGLE_BOWL"
  
