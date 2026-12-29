@@ -132,9 +132,9 @@ function signIn(username = "", error = "") {
 }
 
 const METHODS = {
-  passkey: "Use a passkey",
   password: "Use a password",
   passwordmfa: "Use a password and code",
+  passkey: "Use a passkey",
   passwordbackupcode: "Use a backup code",
 };
 
@@ -152,7 +152,7 @@ async function chooseMethod(username) {
   show(
     "Sign in",
     username,
-    ...methods.map((m, i) => button(METHODS[m], () => begin(username, m), i ? "" : "primary")),
+    ...methods.map((m) => button(METHODS[m], () => begin(username, m))),
     alertLine(),
     button("Back", () => signIn(username), "quiet"),
   );
@@ -359,9 +359,8 @@ function account(status) {
     ),
     password && row("Password", "Change", () => newPassword(status)),
     ...totps.map((name) => row(name, "Remove", () => again({ totpremove: name }))),
-    passkeysOpen &&
-      button("Add a passkey", addPasskey, status.can_commit ? "" : "primary"),
     passwordOpen && !password && button("Set a password", () => newPassword(status)),
+    passkeysOpen && button("Add a passkey", addPasskey),
     passwordOpen && password && totps.length === 0 && button("Add a sign-in code", addTotp),
     status.can_commit &&
       status.dirty &&
