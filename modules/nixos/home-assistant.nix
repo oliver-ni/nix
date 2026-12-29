@@ -215,8 +215,32 @@ in
       # Home Assistant only runs its own go2rtc in its container images.
       go2rtc.url = "http://127.0.0.1:11984";
 
-      # One page with the litter box, fountain and feeder: cameras, status
-      # and controls. Their recordings are under Media.
+      # For the Pets page's event list, which shows entity names and cannot
+      # override them, and skips changes that leave the state as it was (the
+      # same cat drinking twice).
+      template = [
+        {
+          sensor = [
+            {
+              name = "Litter box";
+              unique_id = "litter_box";
+              icon = "mdi:toilet";
+              state = "{{ state_translated('sensor.litter_robot_5_pro_status_code') }}";
+              availability = "{{ has_value('sensor.litter_robot_5_pro_status_code') }}";
+            }
+            {
+              name = "Fountain";
+              unique_id = "fountain_drinks";
+              icon = "mdi:fountain";
+              state = "{% set n = states('sensor.eversweet_ultra_ai_drink_times') | int %}{{ n }} drink{{ 's' if n != 1 }} today";
+              availability = "{{ has_value('sensor.eversweet_ultra_ai_drink_times') }}";
+            }
+          ];
+        }
+      ];
+
+      # One page built around the cats, with the litter box, fountain and
+      # feeder: cameras, status and controls. Their recordings are under Media.
       lovelace.dashboards.pets-dashboard = {
         mode = "yaml";
         title = "Pets";
