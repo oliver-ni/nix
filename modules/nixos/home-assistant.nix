@@ -126,6 +126,12 @@ let
     '';
   };
 
+  # The Litter-Robot 5 Pro's camera often answers a stream request with a
+  # cut-off reply; ask again right away instead of waiting out the timeout.
+  pylitterbot = python3Packages.pylitterbot.overridePythonAttrs (old: {
+    patches = (old.patches or [ ]) ++ [ ./home-assistant/pylitterbot.patch ];
+  });
+
   # Core's Whisker integration has no camera platform. This is core's
   # component, as shipped with the pinned Home Assistant, plus a live camera
   # and a clip archive for the Litter-Robot 5 Pro; as a custom component it
@@ -151,7 +157,7 @@ let
       ${pkgs.jq}/bin/jq '.version = "${pkgs.home-assistant.version}-camera" | .dependencies = ["ffmpeg", "http"]' manifest.json > m && mv m manifest.json
     '';
 
-    dependencies = [ python3Packages.pylitterbot ];
+    dependencies = [ pylitterbot ];
     ignoreVersionRequirement = [ "pylitterbot" ];
   };
 in

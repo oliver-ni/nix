@@ -1,0 +1,80 @@
+--- a/pylitterbot/camera.py
++++ b/pylitterbot/camera.py
+@@ -58,6 +58,7 @@
+ # The camera may ignore an offer entirely, so retry it on a fresh session.
+ ANSWER_TIMEOUT = 10  # seconds
+ ANSWER_ATTEMPTS = 2
++TRUNCATED_ANSWER_GRACE = 1  # seconds to wait for a complete answer after a truncated one
+ # aiohttp waits up to 10s for the server's close frame; cleanup should not
+ WS_CLOSE_TIMEOUT = 2  # seconds
+ # late ICE candidates: retries after a failed reconnect, with linear backoff
+@@ -181,12 +182,9 @@
+         raise
+ 
+ 
+-async def _wait_for_either(first: asyncio.Event, second: asyncio.Event) -> None:
+-    """Wait until either event is set."""
+-    waiters = {
+-        asyncio.ensure_future(first.wait()),
+-        asyncio.ensure_future(second.wait()),
+-    }
++async def _wait_for_either(*events: asyncio.Event) -> None:
++    """Wait until any of the events is set."""
++    waiters = {asyncio.ensure_future(event.wait()) for event in events}
+     try:
+         await asyncio.wait(waiters, return_when=asyncio.FIRST_COMPLETED)
+     finally:
+@@ -854,6 +852,7 @@
+         self._receive_task: asyncio.Task[None] | None = None
+         self._closed = False
+         self._closed_event = asyncio.Event()  # wakes start() on close()
++        self._truncated_answer = asyncio.Event()  # camera sent a cut-off answer
+         self._setup_task: asyncio.Task[CameraSession] | None = None
+         self._starting = False
+         self._started = False  # set once the camera has answered
+@@ -936,6 +935,7 @@
+             for attempt in range(1, ANSWER_ATTEMPTS + 1):
+                 current_attempt = attempt
+                 answered = asyncio.Event()
++                self._truncated_answer.clear()
+                 session = await self._run_setup(
+                     self._connect_and_offer(
+                         offer_sdp, *_attempt_handlers(attempt, answered)
+@@ -945,7 +945,14 @@
+                 try:
+                     # asyncio.wait_for can swallow a cancellation on 3.11
+                     async with asyncio.timeout(ANSWER_TIMEOUT):
+-                        await _wait_for_either(answered, self._closed_event)
++                        await _wait_for_either(
++                            answered, self._closed_event, self._truncated_answer
++                        )
++                        if not answered.is_set() and not self._closed:
++                            # a complete answer rarely follows a truncated one,
++                            # so retry now instead of waiting out the timeout
++                            async with asyncio.timeout(TRUNCATED_ANSWER_GRACE):
++                                await _wait_for_either(answered, self._closed_event)
+                 except asyncio.TimeoutError:
+                     pass
+                 if self._closed:
+@@ -959,8 +966,10 @@
+                 # the next attempt replays these with its offer
+                 self._pending_candidates.clear()
+                 _LOGGER.warning(
+-                    "Signaling relay: camera did not answer within %ss (attempt %d of %d)",
+-                    ANSWER_TIMEOUT,
++                    "Signaling relay: camera %s (attempt %d of %d)",
++                    "sent a truncated answer"
++                    if self._truncated_answer.is_set()
++                    else f"did not answer within {ANSWER_TIMEOUT}s",
+                     attempt,
+                     ANSWER_ATTEMPTS,
+                 )
+@@ -1126,6 +1135,8 @@
+                     if not isinstance(data, dict):
+                         continue
+                     if (parsed := _parse_signaling_message(data)) is None:
++                        if data.get("type") == "answer":
++                            self._truncated_answer.set()
+                         continue
+                     kind, payload = parsed
+                     _LOGGER.debug("Signaling relay: received %s", kind)
