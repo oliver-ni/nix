@@ -94,6 +94,20 @@ form > .offstage {
   clip-path: inset(50%);
 }
 
+.leaving {
+  position: absolute;
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  padding: 44px 40px 36px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.leaving > .site {
+  visibility: hidden;
+}
+
 @keyframes fade {
   from {
     opacity: 0;
@@ -126,9 +140,11 @@ form > .offstage {
   letter-spacing: -0.035em;
 }
 
+/* Crops the empty space around the crab. */
 .mark {
-  font-size: 60px;
-  line-height: 1;
+  width: 120px;
+  height: 78px;
+  object-fit: cover;
 }
 
 .icon {
@@ -315,6 +331,8 @@ button:active,
 button:disabled {
   opacity: 0.5;
   cursor: default;
+  /* Only dims when Kanidm takes a while. */
+  transition-delay: 0.25s;
 }
 
 input {
