@@ -1,0 +1,49 @@
+diff --git a/custom_components/petkit/go2rtc_stream.py b/custom_components/petkit/go2rtc_stream.py
+index 024b053..637a125 100644
+--- a/custom_components/petkit/go2rtc_stream.py
++++ b/custom_components/petkit/go2rtc_stream.py
+@@ -48,7 +48,7 @@ class PetkitGo2RTCStreamManager:
+         self.hass = hass
+         self._locks: dict[str, asyncio.Lock] = {}
+         self._server_info: dict[str, dict] = {}
+-        self._registered_local_server_ids: dict[str, str] = {}
++        self._registered_local_server_ids: dict[str, str | None] = {}
+ 
+     @property
+     def _session(self) -> ClientSession:
+@@ -171,8 +171,8 @@ class PetkitGo2RTCStreamManager:
+                 return None
+ 
+             local_server_matches = (
+-                local_server_id is None
+-                or self._registered_local_server_ids.get(stream_name) == local_server_id
++                stream_name in self._registered_local_server_ids
++                and self._registered_local_server_ids[stream_name] == local_server_id
+             )
+             if local_server_matches and self._stream_matches_payload(
+                 streams, stream_name, source
+@@ -182,9 +182,11 @@ class PetkitGo2RTCStreamManager:
+                 )
+                 return await self.rtsp_url(camera)
+ 
++            # PUT first: it replaces a stream persisted with a signature from a
++            # previous run, which POST only tries to play into.
+             methods: tuple[tuple[str, dict[str, str]], ...] = (
+-                ("post", {"dst": stream_name, "src": source}),
+                 ("put", {"name": stream_name, "src": source}),
++                ("post", {"dst": stream_name, "src": source}),
+                 ("patch", {"name": stream_name, "src": source}),
+                 ("patch", {"dst": stream_name, "src": source}),
+             )
+@@ -484,10 +486,7 @@ class PetkitGo2RTCStreamManager:
+         self, stream_name: str, local_server_id: str | None
+     ) -> None:
+         """Track which loopback server instance is registered for one stream."""
+-        if local_server_id is None:
+-            self._registered_local_server_ids.pop(stream_name, None)
+-        else:
+-            self._registered_local_server_ids[stream_name] = local_server_id
++        self._registered_local_server_ids[stream_name] = local_server_id
+ 
+     def _resolve_camera(self, target):
+         """Resolve a camera entity from a camera object or device id."""
