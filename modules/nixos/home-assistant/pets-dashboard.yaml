@@ -8,55 +8,313 @@ views:
     sections:
       - type: grid
         cards:
+          - type: tile
+            entity: image.stack
+            name: Stack
+            show_entity_picture: true
+            hide_state: true
+            vertical: true
+            grid_options:
+              columns: 4
+              rows: 2
+          - type: tile
+            entity: sensor.stack_weight
+            name: Weight
+            vertical: true
+            grid_options:
+              columns: 4
+              rows: 2
+          - type: tile
+            entity: sensor.stack_visits_today
+            name: Litter visits
+            vertical: true
+            grid_options:
+              columns: 4
+              rows: 2
+          - type: tile
+            entity: sensor.stack_breed
+            name: Breed
+          - type: tile
+            entity: date.stack_date_of_birth
+            name: Birthday
+          - type: tile
+            entity: image.heap
+            name: Heap
+            show_entity_picture: true
+            hide_state: true
+            vertical: true
+            grid_options:
+              columns: 4
+              rows: 2
+          - type: tile
+            entity: sensor.heap_weight
+            name: Weight
+            vertical: true
+            grid_options:
+              columns: 4
+              rows: 2
+          - type: tile
+            entity: sensor.heap_visits_today
+            name: Litter visits
+            vertical: true
+            grid_options:
+              columns: 4
+              rows: 2
+          - type: tile
+            entity: sensor.heap_breed
+            name: Breed
+          - type: tile
+            entity: date.heap_date_of_birth
+            name: Birthday
+
+      - type: grid
+        cards:
+          - type: entities
+            title: Supplies
+            entities:
+              - entity: binary_sensor.granary_2_vision_food_status
+                name: Food
+              - entity: sensor.eversweet_ultra_ai_clean_water_tank_state
+                name: Clean water
+              - entity: binary_sensor.eversweet_ultra_ai_waste_tank_full
+                name: Waste water
+              - entity: sensor.litter_robot_5_pro_litter_level
+                name: Litter
+              - entity: sensor.litter_robot_5_pro_waste_drawer
+                name: Waste drawer
+              - entity: sensor.eversweet_ultra_ai_filter_left_days
+                name: Fountain filter
+              - entity: sensor.litter_robot_5_pro_next_filter_replacement
+                name: Litter box filter
+              - entity: sensor.granary_2_vision_desiccant_remaining_days
+                name: Desiccant
+
+      - type: grid
+        cards:
+          - type: logbook
+            title: Today
+            hours_to_show: 24
+            target:
+              entity_id:
+                - sensor.granary_2_vision_last_feed_time
+                - sensor.eversweet_ultra_ai_last_pet_to_drink
+                - sensor.litter_robot_5_pro_status_code
+
+      - type: grid
+        cards:
           - type: heading
-            heading: Litter-Robot
-            icon: mdi:toilet
+            heading: Feeder
+            icon: mdi:food-drumstick
+            badges:
+              - type: button
+                icon: mdi:filmstrip
+                text: Recordings
+                tap_action:
+                  action: navigate
+                  navigation_path: /media-browser
+              - type: button
+                icon: mdi:cog
+                text: Settings
+                tap_action:
+                  action: navigate
+                  navigation_path: /pets-dashboard/feeder
           - type: picture-entity
-            entity: camera.litter_robot_5_pro
+            entity: camera.granary_2_vision
             camera_view: live
             show_name: false
             show_state: false
-          - type: entities
-            entities:
-              - vacuum.litter_robot_5_pro_litter_box
-              - sensor.litter_robot_5_pro_status_code
-              - sensor.litter_robot_5_pro_waste_drawer
-              - sensor.litter_robot_5_pro_litter_level
-              - sensor.litter_robot_5_pro_hopper_status
-              - sensor.litter_robot_5_pro_pet_weight
-              - sensor.stack_visits_today
-              - sensor.heap_visits_today
-              - sensor.litter_robot_5_pro_next_filter_replacement
-          - type: entities
-            title: Controls
-            entities:
-              - light.litter_robot_5_pro_night_light
-              - switch.litter_robot_5_pro_panel_lockout
-              - select.litter_robot_5_pro_clean_cycle_wait_time_minutes
-              - select.litter_robot_5_pro_globe_light
-              - select.litter_robot_5_pro_panel_brightness
-              - button.litter_robot_5_pro_reset_waste_drawer
-              - button.litter_robot_5_pro_change_filter
-              - button.litter_robot_5_pro_reset
+          - type: tile
+            entity: sensor.granary_2_vision_last_feed_time
+            name: Last fed
+          - type: tile
+            entity: sensor.granary_2_vision_today_s_feeding_quantity_weight
+            name: Fed today
+          - type: tile
+            entity: button.granary_2_vision_manual_feed
+            name: Feed now
+            hide_state: true
+            grid_options:
+              columns: full
+            tap_action: &feed
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.granary_2_vision_manual_feed
+              confirmation: true
+            icon_tap_action: *feed
 
       - type: grid
         cards:
           - type: heading
             heading: Fountain
             icon: mdi:fountain
+            badges:
+              - type: button
+                icon: mdi:cog
+                text: Settings
+                tap_action:
+                  action: navigate
+                  navigation_path: /pets-dashboard/fountain
           - type: picture-entity
             entity: camera.eversweet_ultra_ai
             camera_view: live
             show_name: false
             show_state: false
+          - type: tile
+            entity: sensor.eversweet_ultra_ai_last_pet_to_drink
+            name: Last to drink
+          - type: tile
+            entity: sensor.eversweet_ultra_ai_drink_times
+            name: Drinks today
+          - type: tile
+            entity: button.eversweet_ultra_ai_refill
+            name: Refill
+            hide_state: true
+            grid_options:
+              columns: full
+            tap_action: &refill
+              action: perform-action
+              perform_action: button.press
+              target:
+                entity_id: button.eversweet_ultra_ai_refill
+              confirmation: true
+            icon_tap_action: *refill
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Litter box
+            icon: mdi:toilet
+            badges:
+              - type: button
+                icon: mdi:filmstrip
+                text: Recordings
+                tap_action:
+                  action: navigate
+                  navigation_path: /media-browser
+              - type: button
+                icon: mdi:cog
+                text: Settings
+                tap_action:
+                  action: navigate
+                  navigation_path: /pets-dashboard/litter-box
+          - type: picture-entity
+            entity: camera.litter_robot_5_pro
+            camera_view: live
+            show_name: false
+            show_state: false
+          - type: tile
+            entity: sensor.litter_robot_5_pro_status_code
+            name: Status
+          - type: tile
+            entity: sensor.litter_robot_5_pro_pet_weight
+            name: Last weight
+          - type: tile
+            entity: vacuum.litter_robot_5_pro_litter_box
+            name: Clean now
+            hide_state: true
+            grid_options:
+              columns: full
+            tap_action: &clean
+              action: perform-action
+              perform_action: vacuum.start
+              target:
+                entity_id: vacuum.litter_robot_5_pro_litter_box
+              confirmation: true
+            icon_tap_action: *clean
+
+  - title: Feeder
+    path: feeder
+    subview: true
+    back_path: /pets-dashboard/pets
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
           - type: entities
+            title: Feed now
             entities:
-              - sensor.eversweet_ultra_ai_device_status
-              - sensor.eversweet_ultra_ai_error
-              - sensor.eversweet_ultra_ai_clean_water_tank_state
-              - binary_sensor.eversweet_ultra_ai_waste_tank_full
-              - sensor.eversweet_ultra_ai_filter_left_days
-              - sensor.eversweet_ultra_ai_drink_times
+              - entity: select.granary_2_vision_manual_feed_quantity
+                name: Manual feed quantity
+              - entity: button.granary_2_vision_manual_feed
+                name: Manual feed
+          - type: entities
+            title: Schedule
+            entities:
+              - entity: sensor.granary_2_vision_next_feed_time
+                name: Next feed time
+              - entity: select.granary_2_vision_feeding_schedule
+                name: Feeding schedule
+              - entity: button.granary_2_vision_enable_feeding_schedule
+                name: Enable feeding schedule
+              - entity: button.granary_2_vision_disable_feeding_schedule
+                name: Disable feeding schedule
+              - entity: button.granary_2_vision_skip_selected_plan_today
+                name: Skip selected plan today
+      - type: grid
+        cards:
+          - type: entities
+            title: Status
+            entities:
+              - entity: binary_sensor.granary_2_vision_wi_fi
+                name: Wi-Fi
+              - entity: sensor.granary_2_vision_battery_level
+                name: Battery level
+              - entity: sensor.granary_2_vision_food_in_left_bowl
+                name: Food in left bowl
+              - entity: sensor.granary_2_vision_food_in_right_bowl
+                name: Food in right bowl
+              - entity: sensor.granary_2_vision_today_s_feeding_times
+                name: Feeds today
+          - type: entities
+            title: Device
+            entities:
+              - entity: button.granary_2_vision_turn_on_indicator
+                name: Turn on indicator
+              - entity: button.granary_2_vision_turn_off_indicator
+                name: Turn off indicator
+              - entity: button.granary_2_vision_desiccant_reset
+                name: Reset desiccant
+
+  - title: Fountain
+    path: fountain
+    subview: true
+    back_path: /pets-dashboard/pets
+    type: sections
+    max_columns: 2
+    sections:
+      - type: grid
+        cards:
+          - type: entities
+            title: Settings
+            show_header_toggle: false
+            entities:
+              - entity: select.eversweet_ultra_ai_flow
+                name: Flow
+              - entity: switch.eversweet_ultra_ai_auto_refill
+                name: Auto refill
+              - entity: switch.eversweet_ultra_ai_child_lock
+                name: Child lock
+              - entity: switch.eversweet_ultra_ai_indicator_light
+                name: Indicator light
+              - entity: switch.eversweet_ultra_ai_do_not_disturb
+                name: Do not disturb
+              - entity: switch.eversweet_ultra_ai_camera
+                name: Camera
+              - entity: switch.eversweet_ultra_ai_microphone
+                name: Microphone
+              - entity: switch.eversweet_ultra_ai_night_vision
+                name: Night vision
+      - type: grid
+        cards:
+          - type: entities
+            title: Status
+            entities:
+              - entity: sensor.eversweet_ultra_ai_device_status
+                name: Status
+              - entity: sensor.eversweet_ultra_ai_error
+                name: Error
               # Exists only once PETKIT has reported a value.
               - type: conditional
                 conditions:
@@ -64,55 +322,61 @@ views:
                     state_not: unavailable
                 row:
                   entity: sensor.eversweet_ultra_ai_average_drink_time
-              - sensor.eversweet_ultra_ai_last_pet_to_drink
+                  name: Average drink time
           - type: entities
-            title: Controls
+            title: Maintenance
             entities:
-              - select.eversweet_ultra_ai_flow
-              - switch.eversweet_ultra_ai_auto_refill
-              - switch.eversweet_ultra_ai_child_lock
-              - switch.eversweet_ultra_ai_indicator_light
-              - switch.eversweet_ultra_ai_do_not_disturb
-              - switch.eversweet_ultra_ai_camera
-              - switch.eversweet_ultra_ai_microphone
-              - switch.eversweet_ultra_ai_night_vision
-              - button.eversweet_ultra_ai_refill
-              - button.eversweet_ultra_ai_drain
-              - button.eversweet_ultra_ai_drain_and_flush
-              - button.eversweet_ultra_ai_deep_clean
-              - button.eversweet_ultra_ai_reset_filter
+              - entity: button.eversweet_ultra_ai_refill
+                name: Refill
+              - entity: button.eversweet_ultra_ai_drain
+                name: Drain
+              - entity: button.eversweet_ultra_ai_drain_and_flush
+                name: Drain and flush
+              - entity: button.eversweet_ultra_ai_deep_clean
+                name: Deep clean
+              - entity: button.eversweet_ultra_ai_reset_filter
+                name: Reset filter
 
+  - title: Litter box
+    path: litter-box
+    subview: true
+    back_path: /pets-dashboard/pets
+    type: sections
+    max_columns: 2
+    sections:
       - type: grid
         cards:
-          - type: heading
-            heading: Feeder
-            icon: mdi:food-drumstick
-          - type: picture-entity
-            entity: camera.granary_2_vision
-            camera_view: live
-            show_name: false
-            show_state: false
           - type: entities
+            title: Settings
+            show_header_toggle: false
             entities:
-              - binary_sensor.granary_2_vision_wi_fi
-              - sensor.granary_2_vision_battery_level
-              - binary_sensor.granary_2_vision_food_status
-              - sensor.granary_2_vision_food_in_left_bowl
-              - sensor.granary_2_vision_food_in_right_bowl
-              - sensor.granary_2_vision_today_s_feeding_times
-              - sensor.granary_2_vision_today_s_feeding_quantity_weight
-              - sensor.granary_2_vision_last_feed_time
-              - sensor.granary_2_vision_next_feed_time
-              - sensor.granary_2_vision_desiccant_remaining_days
+              - entity: select.litter_robot_5_pro_clean_cycle_wait_time_minutes
+                name: Clean cycle wait time (minutes)
+              - entity: light.litter_robot_5_pro_night_light
+                name: Night light
+              - entity: select.litter_robot_5_pro_globe_light
+                name: Globe light
+              - entity: select.litter_robot_5_pro_panel_brightness
+                name: Panel brightness
+              - entity: switch.litter_robot_5_pro_panel_lockout
+                name: Panel lockout
+      - type: grid
+        cards:
           - type: entities
-            title: Controls
+            title: Status
             entities:
-              - select.granary_2_vision_manual_feed_quantity
-              - button.granary_2_vision_manual_feed
-              - select.granary_2_vision_feeding_schedule
-              - button.granary_2_vision_enable_feeding_schedule
-              - button.granary_2_vision_disable_feeding_schedule
-              - button.granary_2_vision_skip_selected_plan_today
-              - button.granary_2_vision_turn_on_indicator
-              - button.granary_2_vision_turn_off_indicator
-              - button.granary_2_vision_desiccant_reset
+              - entity: vacuum.litter_robot_5_pro_litter_box
+                name: Litter box
+              - entity: sensor.litter_robot_5_pro_hopper_status
+                name: Hopper status
+              - entity: sensor.litter_robot_5_pro_pet_weight
+                name: Pet weight
+          - type: entities
+            title: Maintenance
+            entities:
+              - entity: button.litter_robot_5_pro_reset_waste_drawer
+                name: Reset waste drawer
+              - entity: button.litter_robot_5_pro_change_filter
+                name: Reset filter
+              - entity: button.litter_robot_5_pro_reset
+                name: Reset
