@@ -120,7 +120,7 @@ in
           handle @accounts {
             @pages {
               method GET HEAD
-              path /ui /ui/ /ui/login /ui/oauth2 /ui/reset /ui/apps
+              path /ui /ui/ /ui/login /ui/oauth2 /ui/reset /ui/apps /ui/profile /ui/update_credentials
             }
             handle @pages {
               root ${accountPages}

@@ -1,4 +1,6 @@
-// Sign-in, app approval and account setup for Kanidm, over its JSON API.
+// Sign-in, app approval and account pages for Kanidm, over the API it documents
+// at /docs/swagger-ui. That leaves out how credential changes and app approval are
+// sent; those follow the `kanidm` command's requests and the server's answers.
 // The session stays in Kanidm's HttpOnly cookie; this page never keeps a token.
 
 const main = document.querySelector("main");
@@ -39,22 +41,18 @@ class ApiError extends Error {
   }
 }
 
-async function send(path, body) {
+async function send(path, body, method = body === undefined ? "GET" : "POST") {
   const res = await fetch(path, {
-    method: body === undefined ? "GET" : "POST",
+    method,
     headers: body === undefined ? {} : { "content-type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: JSON.stringify(body),
   });
-  const text = await res.text();
-  let data = null;
-  try {
-    data = JSON.parse(text);
-  } catch {}
+  const data = await res.json().catch(() => null);
   if (!res.ok) throw new ApiError(res.status, data);
   return { data, location: res.headers.get("location") };
 }
 
-const api = async (path, body) => (await send(path, body)).data;
+const api = async (...request) => (await send(...request)).data;
 
 const MOTION = { duration: 380, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" };
 const still = matchMedia("(prefers-reduced-motion: reduce)");
@@ -178,6 +176,18 @@ const codeField = () =>
     autocomplete: "one-time-code",
     pattern: "[0-9 ]{6,7}",
   });
+const usernameOf = ({ spn }) => spn.split("@")[0];
+// In password forms so password managers know the account. Bitwarden ignores
+// read-only boxes, so this one just doesn't take edits.
+const usernameField = (value) =>
+  field("Username", {
+    name: "username",
+    autocomplete: "username",
+    value,
+    tabIndex: -1,
+    onbeforeinput: (e) => e.preventDefault(),
+    oninput: (e) => (e.target.value = value),
+  });
 const codeOf = (data) => Number(data.code.replace(/\s/g, ""));
 
 function fail(title) {
@@ -186,31 +196,88 @@ function fail(title) {
 
 // --- Sign in ---------------------------------------------------------------
 
-const step = async (step) => (await api("/v1/auth", { step })).state;
+const auth = async (step) => (await api("/v1/auth", { step })).state;
+
+// Changing credentials needs a sign-in that asked for it.
+const privileged = () => location.pathname === "/ui/update_credentials";
 
 async function methodsOf(username) {
   try {
-    return (await step({ init2: { username, issue: "cookie", privileged: false } })).choose ?? [];
+    const { choose = [] } = await auth({
+      init2: { username, issue: "cookie", privileged: privileged() },
+    });
+    return choose;
   } catch (err) {
     if (err instanceof ApiError && err.status < 500) throw new Error("No account with that username");
     throw err;
   }
 }
 
-async function authenticate(username, method, answers) {
-  await methodsOf(username);
-  let state = await step({ begin: method });
+// What Kanidm accepts next, by kind. Passkeys come with their challenge.
+const accepted = ({ continue: next = [] }) =>
+  Object.fromEntries(next.flatMap((a) => (typeof a === "string" ? [[a, null]] : Object.entries(a))));
+
+// Answers until Kanidm lets the person in or turns them away.
+async function answer(state, answers) {
   while (state.continue) {
-    const asked = state.continue.map((a) => (typeof a === "string" ? a : Object.keys(a)[0]));
-    const kind = asked.find((a) => a in answers);
+    const asked = accepted(state);
+    const kind = Object.keys(asked).find((k) => k in answers);
     if (!kind) throw new Error("This account can’t sign in here");
-    const request = state.continue[asked.indexOf(kind)][kind];
-    state = await step({ cred: { [kind]: await answers[kind](request) } });
+    state = await auth({ cred: { [kind]: await answers[kind](asked[kind]) } });
   }
-  if (state.success) return start();
+  if (state.success) return;
   // Kanidm locks an account for a few seconds after each wrong answer.
   const locked = state.denied?.includes("temporarily locked");
   throw new Error(locked ? "Too many tries. Wait a few seconds." : "That didn’t work. Try again.");
+}
+
+async function authenticate(username, method, answers) {
+  await methodsOf(username);
+  await answer(await auth({ begin: method }), answers);
+  await start();
+}
+
+// Runs `action`, first asking the person to sign in again if Kanidm wants that.
+async function sensitive(action) {
+  try {
+    await action();
+  } catch (err) {
+    if (err.status !== 403) throw err;
+    await confirm(action);
+  }
+}
+
+async function confirm(action) {
+  const again = async () => (await api("/v1/reauth", "cookie")).state;
+  const username = usernameOf(await api("/v1/self/_uat"));
+  const asked = accepted(await again());
+  const reply = async (answers) => {
+    await answer(await again(), answers);
+    await action();
+  };
+  const back = h("a", { className: "quiet", href: "/ui/profile", textContent: "Back" });
+
+  if ("passkey" in asked) {
+    const usePasskey = choice("passkey", "Use a passkey", () => reply({ passkey: getPasskey }));
+    return show("Confirm it’s you", username, usePasskey, alertLine(), back);
+  }
+  const page = form(
+    [
+      usernameField(username),
+      field("Password", { name: "password", type: "password", autocomplete: "current-password" }),
+      "totp" in asked && codeField(),
+    ].filter(Boolean),
+    "Continue",
+    async (data) => {
+      try {
+        await reply({ password: () => data.password, totp: () => codeOf(data) });
+      } catch (err) {
+        page.querySelectorAll("input:not([name=username])").forEach((i) => (i.value = ""));
+        throw err;
+      }
+    },
+  );
+  show("Confirm it’s you", null, page, alertLine(), back);
 }
 
 function signIn(username = "") {
@@ -235,6 +302,18 @@ function signIn(username = "") {
     },
   });
   const password = passwordField.querySelector("input");
+  // A click on the unopened box must not reach it, or managers offer to fill it.
+  for (const type of ["mousedown", "click"]) {
+    passwordField.addEventListener(
+      type,
+      (e) => {
+        if (openFor || !e.isTrusted) return;
+        e.preventDefault();
+        e.stopPropagation();
+      },
+      true,
+    );
+  }
   let openFor = null;
   let opening = null;
   let submit = openPassword;
@@ -374,31 +453,24 @@ function forKanidm({ id, rawId, type, response }) {
 // --- App approval ----------------------------------------------------------
 
 async function authorise() {
-  const request = Object.fromEntries(new URLSearchParams(location.search));
-  let res;
+  let answer;
   try {
-    res = await send("/oauth2/authorise", request);
+    answer = await send("/oauth2/authorise", Object.fromEntries(new URLSearchParams(location.search)));
   } catch (err) {
-    if (err.status === 401) return signIn();
-    if (err.status === 403) {
-      return show("You don’t have access to this app", null, signOutButton());
-    }
+    if (err.status === 403) return show("You don’t have access to this app", null, signOutButton());
+    if (err.status === 401 || !(err instanceof ApiError)) throw err;
     return fail("This sign-in link doesn’t work");
   }
-  if (res.location) return location.replace(res.location);
+  // Already approved: Kanidm says where to go straight away.
+  if (answer.location) return location.replace(answer.location);
 
-  const consent = res.data.ConsentRequested;
+  const { client_name, pii_scopes, consent_token } = answer.data.ConsentRequested;
+  const approve = async () =>
+    location.replace((await send("/oauth2/authorise/permit", consent_token)).location);
   show(
-    `Continue to ${consent.client_name}?`,
-    consent.pii_scopes.includes("email") ? "Shares your email address" : null,
-    button(
-      "Continue",
-      async () => {
-        const { location: next } = await send("/oauth2/authorise/permit", consent.consent_token);
-        location.replace(next);
-      },
-      "primary",
-    ),
+    `Continue to ${client_name}?`,
+    pii_scopes.includes("email") ? "Shares your email address" : null,
+    button("Continue", approve, "primary"),
     alertLine(),
     signOutButton("Use another account"),
   );
@@ -408,7 +480,7 @@ const signOutButton = (label = "Sign out") =>
   button(
     label,
     async () => {
-      await fetch("/ui/logout");
+      await api("/v1/logout");
       signIn();
     },
     "quiet",
@@ -416,32 +488,73 @@ const signOutButton = (label = "Sign out") =>
 
 // --- Signed in, with no app waiting ----------------------------------------
 
+const link = (href, mark, label) =>
+  h("a", { className: "button choice", href }, mark, label, icon("chevron"));
+
 async function home() {
-  let apps;
-  try {
-    apps = await api("/v1/self/_applinks");
-  } catch (err) {
-    if (err.status === 401) return signIn();
-    throw err;
-  }
-  const links = apps.map((a) => a.Oauth2).filter(Boolean);
+  const apps = (await api("/v1/self/_applinks")).map((a) => a.Oauth2).filter(Boolean);
   show(
     "Signed in",
     null,
-    ...links.map((a) =>
-      h(
-        "a",
-        { className: "button choice", href: a.redirect_url },
-        appIcon(a.display_name),
-        a.display_name,
-        icon("chevron"),
-      ),
-    ),
+    ...apps.map((a) => link(a.redirect_url, appIcon(a.display_name), a.display_name)),
+    h("a", { className: "quiet", href: "/ui/profile", textContent: "Your account" }),
     signOutButton(),
   );
 }
 
-// --- Account setup and reset -----------------------------------------------
+// --- Your account ----------------------------------------------------------
+
+async function profile() {
+  const { attrs } = (await api("/v1/self")).youare;
+  const detail = (label, value, action) =>
+    h(
+      "div",
+      { className: "row" },
+      h("span", { className: "muted", textContent: label }),
+      h("span", { className: "value", textContent: value }),
+      action,
+    );
+  show(
+    "Your account",
+    null,
+    detail("Username", attrs.name[0]),
+    detail("Name", attrs.displayname[0], button("Edit", () => editName(attrs), "quiet")),
+    attrs.mail && detail("Email", attrs.mail[0]),
+    link("/ui/update_credentials", icon("password"), "Password and passkeys"),
+    alertLine(),
+    h("a", { className: "quiet", href: "/ui/apps", textContent: "Back" }),
+  );
+}
+
+function editName({ uuid, displayname }) {
+  const save = async (name) => {
+    await api(`/v1/person/${uuid[0]}`, { attrs: { displayname: [name] } }, "PATCH");
+    await profile();
+  };
+  show(
+    "Your name",
+    null,
+    form(
+      [field("Name", { name: "name", value: displayname[0], autocomplete: "name" })],
+      "Save",
+      ({ name }) => sensitive(() => save(name.trim())),
+    ),
+    alertLine(),
+    button("Back", profile, "quiet"),
+  );
+}
+
+async function credentials() {
+  const { uuid } = await api("/v1/self/_uat");
+  await sensitive(async () => {
+    const [newSession, status] = await api(`/v1/person/${uuid}/_credential/_update`);
+    session = newSession;
+    setupTitle = "Password and passkeys";
+    account(status);
+  });
+}
+
+// --- Passwords, passkeys and codes, from a setup or reset link or signed in ---
 
 let session;
 let setupTitle;
@@ -487,7 +600,7 @@ function account(status) {
 
   show(
     setupTitle,
-    status.spn.split("@")[0],
+    usernameOf(status),
     ...status.passkeys.map((k) =>
       row("passkey", k.tag, "Remove", () => again({ passkeyremove: k.uuid })),
     ),
@@ -502,12 +615,22 @@ function account(status) {
         "Save",
         async () => {
           await api("/v1/credential/_commit", session);
+          if (privileged()) return location.assign("/ui/profile");
           history.replaceState(null, "", "/ui/login");
-          signIn(status.spn.split("@")[0]);
+          signIn(usernameOf(status));
         },
         "primary",
       ),
     alertLine(),
+    privileged() &&
+      button(
+        "Back",
+        async () => {
+          await api("/v1/credential/_cancel", session);
+          location.assign("/ui/profile");
+        },
+        "quiet",
+      ),
   );
 }
 
@@ -542,19 +665,14 @@ function passkeyName(existing) {
 }
 
 function newPassword(status) {
+  // Password managers save the page's address, which mustn't hold the reset token.
+  history.replaceState(null, "", location.pathname);
   show(
     status.primary ? "Change password" : "Set a password",
     null,
     form(
       [
-        // In the form so password managers save it with the password.
-        field("Username", {
-          name: "username",
-          autocomplete: "username",
-          value: status.spn.split("@")[0],
-          readOnly: true,
-          tabIndex: -1,
-        }),
+        usernameField(usernameOf(status)),
         field("Password", {
           name: "password",
           type: "password",
@@ -625,10 +743,20 @@ function base32(bytes) {
 
 // ---------------------------------------------------------------------------
 
-function start() {
-  if (location.pathname === "/ui/oauth2") return authorise();
-  if (location.pathname === "/ui/reset") return setup();
-  return home();
+const PAGES = {
+  "/ui/oauth2": authorise,
+  "/ui/reset": setup,
+  "/ui/profile": profile,
+  "/ui/update_credentials": credentials,
+};
+
+async function start() {
+  try {
+    await (PAGES[location.pathname] ?? home)();
+  } catch (err) {
+    if (err.status !== 401) throw err;
+    signIn();
+  }
 }
 
 run(start);
