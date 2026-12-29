@@ -1,0 +1,107 @@
+title: Pets
+views:
+  - title: Pets
+    path: pets
+    icon: mdi:cat
+    type: sections
+    max_columns: 3
+    sections:
+      - type: grid
+        cards:
+          - type: heading
+            heading: Litter-Robot
+            icon: mdi:toilet
+          - type: picture-entity
+            entity: camera.litter_robot_5_pro
+            camera_view: live
+            show_name: false
+            show_state: false
+          - type: entities
+            entities:
+              - vacuum.litter_robot_5_pro_litter_box
+              - sensor.litter_robot_5_pro_status_code
+              - sensor.litter_robot_5_pro_waste_drawer
+              - sensor.litter_robot_5_pro_litter_level
+              - sensor.litter_robot_5_pro_hopper_status
+              - sensor.litter_robot_5_pro_pet_weight
+              - sensor.stack_visits_today
+              - sensor.heap_visits_today
+              - sensor.litter_robot_5_pro_next_filter_replacement
+          - type: entities
+            title: Controls
+            entities:
+              - light.litter_robot_5_pro_night_light
+              - switch.litter_robot_5_pro_panel_lockout
+              - select.litter_robot_5_pro_clean_cycle_wait_time_minutes
+              - select.litter_robot_5_pro_globe_light
+              - select.litter_robot_5_pro_panel_brightness
+              - button.litter_robot_5_pro_reset_waste_drawer
+              - button.litter_robot_5_pro_change_filter
+              - button.litter_robot_5_pro_reset
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Fountain
+            icon: mdi:fountain
+          - type: picture-entity
+            entity: camera.eversweet_ultra_ai
+            camera_view: live
+            show_name: false
+            show_state: false
+          - type: entities
+            entities:
+              - sensor.eversweet_ultra_ai_device_status
+              - sensor.eversweet_ultra_ai_error
+              - sensor.eversweet_ultra_ai_clean_water_tank_state
+              - binary_sensor.eversweet_ultra_ai_waste_tank_full
+              - sensor.eversweet_ultra_ai_filter_left_days
+              - sensor.eversweet_ultra_ai_drink_times
+              - sensor.eversweet_ultra_ai_average_drink_time
+              - sensor.eversweet_ultra_ai_last_pet_to_drink
+          - type: entities
+            title: Controls
+            entities:
+              - select.eversweet_ultra_ai_flow
+              - switch.eversweet_ultra_ai_auto_refill
+              - switch.eversweet_ultra_ai_child_lock
+              - switch.eversweet_ultra_ai_indicator_light
+              - switch.eversweet_ultra_ai_do_not_disturb
+              - switch.eversweet_ultra_ai_camera
+              - switch.eversweet_ultra_ai_microphone
+              - switch.eversweet_ultra_ai_night_vision
+              - button.eversweet_ultra_ai_refill
+              - button.eversweet_ultra_ai_drain
+              - button.eversweet_ultra_ai_drain_and_flush
+              - button.eversweet_ultra_ai_deep_clean
+              - button.eversweet_ultra_ai_reset_filter
+
+      - type: grid
+        cards:
+          - type: heading
+            heading: Feeder
+            icon: mdi:food-drumstick
+          - type: entities
+            entities:
+              - binary_sensor.granary_2_vision_wi_fi
+              - sensor.granary_2_vision_battery_level
+              - binary_sensor.granary_2_vision_food_status
+              - sensor.granary_2_vision_food_in_left_bowl
+              - sensor.granary_2_vision_food_in_right_bowl
+              - sensor.granary_2_vision_today_s_feeding_times
+              - sensor.granary_2_vision_today_s_feeding_quantity_weight
+              - sensor.granary_2_vision_last_feed_time
+              - sensor.granary_2_vision_next_feed_time
+              - sensor.granary_2_vision_desiccant_remaining_days
+          - type: entities
+            title: Controls
+            entities:
+              - select.granary_2_vision_manual_feed_quantity
+              - button.granary_2_vision_manual_feed
+              - select.granary_2_vision_feeding_schedule
+              - button.granary_2_vision_enable_feeding_schedule
+              - button.granary_2_vision_disable_feeding_schedule
+              - button.granary_2_vision_skip_selected_plan_today
+              - button.granary_2_vision_turn_on_indicator
+              - button.granary_2_vision_turn_off_indicator
+              - button.granary_2_vision_desiccant_reset
