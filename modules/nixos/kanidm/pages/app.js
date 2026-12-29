@@ -9,6 +9,28 @@ function h(tag, props = {}, ...children) {
   return el;
 }
 
+const ICONS = {
+  password: '<rect x="4" y="10.5" width="16" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
+  passkey: '<circle cx="8" cy="15.5" r="4.5"/><path d="m11.2 12.3 8.3-8.3M16 7.5l3 3"/>',
+  code: '<rect x="6.5" y="2.5" width="11" height="19" rx="2.5"/><path d="M10.5 18h3"/>',
+  chevron: '<path d="m9.5 6 6 6-6 6"/>',
+};
+
+function icon(name) {
+  const el = h("span", {
+    className: `icon ${name}`,
+    innerHTML: `<svg viewBox="0 0 24 24">${ICONS[name]}</svg>`,
+  });
+  el.ariaHidden = "true";
+  return el;
+}
+
+function appIcon(name) {
+  const el = h("span", { className: "app", textContent: name[0] });
+  el.ariaHidden = "true";
+  return el;
+}
+
 class ApiError extends Error {
   constructor(status, body) {
     super(`Kanidm answered ${status}`);
@@ -34,15 +56,54 @@ async function send(path, body) {
 
 const api = async (path, body) => (await send(path, body)).data;
 
+const MOTION = { duration: 380, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" };
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+
+// Applies `change`, then glides the card and whatever stayed on it from where
+// they were. New elements fade in from the stylesheet.
+function morph(change) {
+  const movable = () => [main, ...main.querySelectorAll("form > *, main > *")];
+  const topOf = (el) => (el === main ? 0 : el.getBoundingClientRect().top - main.getBoundingClientRect().top);
+  const first = main.childElementCount === 0;
+  const before = new Map(
+    movable()
+      .filter((el) => el.offsetHeight && !el.classList.contains("offstage"))
+      .map((el) => [el, { top: topOf(el), height: el.offsetHeight }]),
+  );
+  change();
+  if (first || still.matches) return;
+  const after = movable().map((el) => [el, topOf(el), el.offsetHeight]);
+  for (const [el, top, height] of after) {
+    const old = before.get(el);
+    if (el === main) {
+      if (old.height !== height) {
+        el.animate([{ height: `${old.height}px` }, { height: `${height}px` }], MOTION);
+      }
+    } else if (old && height && el.tagName !== "FORM" && old.top !== top) {
+      el.animate([{ transform: `translateY(${old.top - top}px)` }, { transform: "none" }], MOTION);
+    }
+  }
+}
+
+function shake() {
+  if (still.matches) return;
+  const x = [0, -10, 9, -7, 5, -2, 0].map((x) => ({ transform: `translateX(${x}px)` }));
+  main.querySelector("[role=alert]")?.animate(x, { duration: 420, easing: "ease-out" });
+}
+
 function show(title, subtitle, ...children) {
+  morph(() => render(title, subtitle, children));
+  main.querySelector("input:not([tabindex='-1'])")?.focus();
+}
+
+function render(title, subtitle, children) {
   document.title = title;
   main.replaceChildren(
-    h("p", { className: "site", textContent: "ochazuke" }),
+    h("p", { className: "site" }, h("span", { className: "mark", textContent: "🍵" }), "ochazuke"),
     h("h1", { textContent: title }),
     ...(subtitle ? [h("p", { className: "muted", textContent: subtitle })] : []),
     ...children.filter(Boolean),
   );
-  main.querySelector("input:not([hidden])")?.focus();
 }
 
 const alertLine = (text = "") => {
@@ -56,12 +117,13 @@ async function run(action) {
   const buttons = [...main.querySelectorAll("button")];
   const alert = main.querySelector("[role=alert]");
   buttons.forEach((b) => (b.disabled = true));
-  if (alert) alert.textContent = "";
   try {
     await action();
+    if (alert?.textContent && alert.isConnected) morph(() => (alert.textContent = ""));
   } catch (err) {
-    if (alert?.isConnected) alert.textContent = messageOf(err);
-    else fail(messageOf(err));
+    if (!alert?.isConnected) return fail(messageOf(err));
+    morph(() => (alert.textContent = messageOf(err)));
+    shake();
   } finally {
     buttons.forEach((b) => (b.disabled = false));
   }
@@ -75,9 +137,25 @@ function messageOf(err) {
 }
 
 const button = (label, onClick, className = "") =>
-  h("button", { type: "button", textContent: label, className, onclick: () => run(onClick) });
+  h("button", {
+    type: "button",
+    textContent: label,
+    className,
+    onclick: onClick && (() => run(onClick)),
+  });
 
-const field = (label, props) => h("label", {}, label, h("input", { required: true, ...props }));
+const choice = (iconName, label, onClick) => {
+  const el = button("", onClick, "choice");
+  el.append(icon(iconName), label);
+  return el;
+};
+
+// The empty title stops Chrome's "Please fill out this field" hover tooltip.
+const field = (label, props) => {
+  const input = h("input", { id: props.name, required: true, ...props });
+  input.setAttribute("title", "");
+  return h("label", {}, label, input);
+};
 
 function form(fields, label, onSubmit) {
   return h(
@@ -110,100 +188,150 @@ function fail(title) {
 
 const step = async (step) => (await api("/v1/auth", { step })).state;
 
-function signIn(username = "", error = "") {
-  show(
-    "Sign in",
-    null,
-    form(
-      [
-        field("Username", {
-          name: "username",
-          value: username,
-          autocomplete: "username webauthn",
-          autocapitalize: "none",
-          spellcheck: false,
-        }),
-      ],
-      "Continue",
-      ({ username }) => chooseMethod(username.trim()),
-    ),
-    alertLine(error),
-  );
-}
-
-const METHODS = {
-  password: "Use a password",
-  passwordmfa: "Use a password and code",
-  passkey: "Use a passkey",
-  passwordbackupcode: "Use a backup code",
-};
-
-async function chooseMethod(username) {
-  let state;
+async function methodsOf(username) {
   try {
-    state = await step({ init2: { username, issue: "cookie", privileged: false } });
+    return (await step({ init2: { username, issue: "cookie", privileged: false } })).choose ?? [];
   } catch (err) {
     if (err instanceof ApiError && err.status < 500) throw new Error("No account with that username");
     throw err;
   }
-  const methods = Object.keys(METHODS).filter((m) => state.choose?.includes(m));
-  if (methods.length === 0) throw new Error("This account can’t sign in here");
-  if (methods.length === 1) return begin(username, methods[0]);
-  show(
-    "Sign in",
-    username,
-    ...methods.map((m) => button(METHODS[m], () => begin(username, m))),
-    alertLine(),
-    button("Back", () => signIn(username), "quiet"),
-  );
 }
 
-const begin = async (username, method) => challenge(username, await step({ begin: method }));
-
-async function challenge(username, state) {
+async function authenticate(username, method, answers) {
+  await methodsOf(username);
+  let state = await step({ begin: method });
+  while (state.continue) {
+    const asked = state.continue.map((a) => (typeof a === "string" ? a : Object.keys(a)[0]));
+    const kind = asked.find((a) => a in answers);
+    if (!kind) throw new Error("This account can’t sign in here");
+    const request = state.continue[asked.indexOf(kind)][kind];
+    state = await step({ cred: { [kind]: await answers[kind](request) } });
+  }
   if (state.success) return start();
-  if (state.denied) {
-    // Kanidm locks an account for a few seconds after each wrong answer.
-    const locked = state.denied.includes("temporarily locked");
-    return signIn(
-      username,
-      locked ? "Too many tries. Wait a few seconds." : "That didn’t work. Try again.",
-    );
+  // Kanidm locks an account for a few seconds after each wrong answer.
+  const locked = state.denied?.includes("temporarily locked");
+  throw new Error(locked ? "Too many tries. Wait a few seconds." : "That didn’t work. Try again.");
+}
+
+function signIn(username = "") {
+  const added = h("div", { className: "added" });
+  const usePassword = choice("password", "Use a password");
+  usePassword.type = "submit";
+  const usePasskey = choice("passkey", "Use a passkey", async () => {
+    if (!user.reportValidity()) return;
+    const methods = await methodsOf(name());
+    if (!methods.includes("passkey")) throw new Error("This account has no passkey");
+    await authenticate(name(), "passkey", { passkey: getPasskey });
+  });
+
+  // The password box is in the page from the start, out of sight, so password
+  // managers can fill it together with the username. Filling it opens it.
+  const passwordField = field("Password", {
+    name: "password",
+    type: "password",
+    autocomplete: "current-password",
+    oninput: () => {
+      if (!openFor && password.value && name()) run(openPassword);
+    },
+  });
+  const password = passwordField.querySelector("input");
+  let openFor = null;
+  let opening = null;
+  let submit = openPassword;
+
+  function setOpen(username) {
+    openFor = username;
+    passwordField.classList.toggle("offstage", !username);
+    passwordField.ariaHidden = username ? null : "true";
+    password.tabIndex = username ? 0 : -1;
+    password.required = !!username;
+    usePassword.hidden = !!username;
   }
 
-  const allowed = state.continue;
-  const answer = async (cred) => challenge(username, await step({ cred }));
-  const ask = (field, credOf) =>
-    show(
-      "Sign in",
-      username,
-      form([field], "Continue", (data) => answer(credOf(data))),
-      alertLine(),
-      button("Back", () => signIn(username), "quiet"),
-    );
+  const usernameField = field("Username", {
+    name: "username",
+    value: username,
+    autocomplete: "username",
+    autocapitalize: "none",
+    spellcheck: false,
+    oninput: () => {
+      // Password managers refill the same name; only a new one starts over.
+      if (!openFor || name() === openFor) return;
+      morph(() => {
+        added.replaceChildren();
+        password.value = "";
+        setOpen(null);
+      });
+      submit = openPassword;
+    },
+  });
+  const user = usernameField.querySelector("input");
+  const name = () => user.value.trim();
 
-  const passkey = allowed.find((a) => a.passkey)?.passkey;
-  if (passkey) {
-    const useKey = async () => answer({ passkey: await getPasskey(passkey) });
-    show(
-      "Sign in",
-      username,
-      button("Use passkey", useKey, "primary"),
-      alertLine(),
-      button("Back", () => signIn(username), "quiet"),
-    );
-    return run(useKey);
-  }
-  if (allowed.includes("totp")) return ask(codeField(), (d) => ({ totp: codeOf(d) }));
-  if (allowed.includes("backupcode")) {
-    return ask(field("Backup code", { name: "code", autocomplete: "off" }), (d) => ({
-      backupcode: d.code.trim(),
-    }));
-  }
-  return ask(
-    field("Password", { name: "password", type: "password", autocomplete: "current-password" }),
-    (d) => ({ password: d.password }),
+  const page = h(
+    "form",
+    {
+      onsubmit: (e) => {
+        e.preventDefault();
+        run(() => submit());
+      },
+    },
+    usernameField,
+    passwordField,
+    added,
+    usePassword,
+    usePasskey,
   );
+  setOpen(null);
+
+  function openPassword() {
+    opening ??= addPassword().finally(() => (opening = null));
+    return opening;
+  }
+
+  async function addPassword() {
+    const username = name();
+    const methods = await methodsOf(username);
+    if (name() !== username) return;
+    const method = ["password", "passwordmfa", "passwordbackupcode"].find((m) => methods.includes(m));
+    if (!method) throw new Error("This account has no password");
+    ask(method, method === "passwordmfa" && methods.includes("passwordbackupcode"));
+  }
+
+  function ask(method, offerBackup) {
+    const second = {
+      passwordmfa: codeField,
+      passwordbackupcode: () => field("Backup code", { name: "code", autocomplete: "off" }),
+    }[method]?.();
+    morph(() => {
+      added.replaceChildren(
+        ...[
+          second,
+          h("button", { textContent: "Continue", className: "primary" }),
+          offerBackup && button("Use a backup code", () => ask("passwordbackupcode"), "quiet"),
+          h("p", { className: "or", textContent: "or" }),
+        ].filter(Boolean),
+      );
+      setOpen(name());
+    });
+    ((password.value && second?.querySelector("input")) || password).focus();
+    submit = async () => {
+      const data = Object.fromEntries(new FormData(page));
+      try {
+        await authenticate(name(), method, {
+          password: () => data.password,
+          totp: () => codeOf(data),
+          backupcode: () => data.code.trim(),
+        });
+      } catch (err) {
+        [password, ...added.querySelectorAll("input")].forEach((i) => (i.value = ""));
+        password.focus();
+        throw err;
+      }
+    };
+  }
+
+  show("Sign in", null, page, alertLine());
 }
 
 async function getPasskey({ publicKey }) {
@@ -301,7 +429,13 @@ async function home() {
     "Signed in",
     null,
     ...links.map((a) =>
-      h("a", { className: "button", href: a.redirect_url, textContent: a.display_name }),
+      h(
+        "a",
+        { className: "button choice", href: a.redirect_url },
+        appIcon(a.display_name),
+        a.display_name,
+        icon("chevron"),
+      ),
     ),
     signOutButton(),
   );
@@ -341,8 +475,8 @@ function resetCode() {
   );
 }
 
-const row = (label, action, onClick) =>
-  h("div", { className: "row" }, h("span", { textContent: label }), button(action, onClick, "quiet"));
+const row = (iconName, label, action, onClick) =>
+  h("div", { className: "row" }, icon(iconName), h("span", { textContent: label }), button(action, onClick, "quiet"));
 
 function account(status) {
   const password = status.primary;
@@ -355,13 +489,13 @@ function account(status) {
     setupTitle,
     status.spn.split("@")[0],
     ...status.passkeys.map((k) =>
-      row(k.tag, "Remove", () => again({ passkeyremove: k.uuid })),
+      row("passkey", k.tag, "Remove", () => again({ passkeyremove: k.uuid })),
     ),
-    password && row("Password", "Change", () => newPassword(status)),
-    ...totps.map((name) => row(name, "Remove", () => again({ totpremove: name }))),
-    passwordOpen && !password && button("Set a password", () => newPassword(status)),
-    passkeysOpen && button("Add a passkey", addPasskey),
-    passwordOpen && password && totps.length === 0 && button("Add a sign-in code", addTotp),
+    password && row("password", "Password", "Change", () => newPassword(status)),
+    ...totps.map((name) => row("code", name, "Remove", () => again({ totpremove: name }))),
+    passwordOpen && !password && choice("password", "Set a password", () => newPassword(status)),
+    passkeysOpen && choice("passkey", "Add a passkey", addPasskey),
+    passwordOpen && password && totps.length === 0 && choice("code", "Add a sign-in code", addTotp),
     status.can_commit &&
       status.dirty &&
       button(
@@ -413,11 +547,15 @@ function newPassword(status) {
     status.spn.split("@")[0],
     form(
       [
+        // Tells password managers which account the new password is for.
         h("input", {
           name: "username",
           autocomplete: "username",
+          className: "offstage",
           value: status.spn.split("@")[0],
-          hidden: true,
+          readOnly: true,
+          tabIndex: -1,
+          ariaHidden: "true",
         }),
         field("Password", { name: "password", type: "password", autocomplete: "new-password" }),
         field("Repeat password", { name: "repeat", type: "password", autocomplete: "new-password" }),

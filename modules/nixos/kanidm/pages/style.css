@@ -5,12 +5,17 @@
 
 [hidden],
 [role="alert"]:empty {
-  display: none;
+  display: none !important;
 }
 
 body {
-  padding: 16vh 24px 64px;
-  background: #fff;
+  min-height: 100dvh;
+  display: grid;
+  /* Anchored to the top so fields stay put when the card grows; password managers
+     place their icon once and don't follow a moving field. */
+  place-items: start center;
+  padding: clamp(24px, 14dvh, 140px) 16px 32px;
+  background: #f5f5f7;
   color: #1d1d1f;
   font: 15px/1.45 -apple-system, "Segoe UI", Inter, system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -18,33 +23,159 @@ body {
 
 main {
   display: grid;
+  align-content: start;
   gap: 10px;
-  max-width: 340px;
-  margin: 0 auto;
+  width: 100%;
+  max-width: 420px;
+  padding: 44px 40px 36px;
+  border-radius: 32px;
+  background: #fff;
+  box-shadow:
+    0 1px 2px #0000000a,
+    0 20px 60px -20px #00000026;
+  text-align: center;
+}
+
+main > *,
+main > form > *,
+.added > * {
+  animation: enter 0.38s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+:is(main, form, .added) > :nth-child(2) {
+  animation-delay: 0.03s;
+}
+
+:is(main, form, .added) > :nth-child(3) {
+  animation-delay: 0.06s;
+}
+
+:is(main, form, .added) > :nth-child(n + 4) {
+  animation-delay: 0.09s;
+}
+
+/* Their children animate instead. */
+main > form,
+form > .added {
+  animation: none;
+}
+
+form > label:has([type="password"]),
+.added > label {
+  animation-name: fade;
+}
+
+form > .offstage {
+  position: absolute;
+  width: 300px;
+  opacity: 0;
+  pointer-events: none;
+  animation: none;
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 
 .site {
-  color: #86868b;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+  color: #6e6e73;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+}
+
+.mark {
+  font-size: 60px;
+  line-height: 1;
+}
+
+.icon {
+  display: grid;
+  flex: none;
+  color: #6e6e73;
+}
+
+.icon svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.icon.chevron {
+  margin-left: auto;
+  color: #b4b4b9;
+}
+
+.icon.chevron svg {
+  width: 16px;
+  height: 16px;
+}
+
+.app {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: #fff;
+  color: #1d1d1f;
+  font-size: 14px;
   font-weight: 600;
 }
 
 h1 {
-  margin-bottom: 18px;
-  font-size: 26px;
+  margin-bottom: 22px;
+  font-size: 28px;
   font-weight: 600;
   line-height: 1.2;
   letter-spacing: -0.022em;
 }
 
 .muted {
-  margin: -22px 0 18px;
+  margin: -26px 0 18px;
   color: #6e6e73;
   overflow-wrap: anywhere;
 }
 
-form {
+form,
+.added {
+  position: relative;
   display: grid;
   gap: 14px;
+}
+
+.added:empty {
+  display: none;
+}
+
+.choice + .choice {
+  margin-top: -4px;
 }
 
 label {
@@ -53,17 +184,18 @@ label {
   color: #6e6e73;
   font-size: 13px;
   font-weight: 500;
+  text-align: left;
 }
 
 input,
 button,
 .button {
   width: 100%;
-  height: 42px;
-  padding: 0 12px;
-  border: 1px solid #0000001f;
-  border-radius: 8px;
-  background: #fff;
+  height: 48px;
+  padding: 0 18px;
+  border: 1px solid transparent;
+  border-radius: 18px;
+  background: #f5f5f7;
   color: #1d1d1f;
   font: inherit;
 }
@@ -77,19 +209,56 @@ button,
 .button {
   display: grid;
   place-items: center;
-  box-shadow: 0 1px 2px #0000000d;
-  font-weight: 500;
+  background: #e8e8ed;
+  font-weight: 600;
   text-decoration: none;
   cursor: pointer;
+  transition:
+    background 0.15s,
+    opacity 0.15s,
+    scale 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 button:hover,
 .button:hover {
-  background: #f7f7f8;
+  background: #dedee3;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.choice .icon {
+  color: inherit;
+}
+
+.choice .icon.chevron {
+  color: #86868b;
+}
+
+button.choice {
+  justify-content: center;
+}
+
+.or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #6e6e73;
+  font-size: 13px;
+}
+
+.or::before,
+.or::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: #00000014;
 }
 
 .primary {
-  border-color: transparent;
   background: #0071e3;
   color: #fff;
 }
@@ -98,16 +267,21 @@ button:hover,
   background: #0066cc;
 }
 
+button:active,
+.button:active {
+  scale: 0.98;
+}
+
 .quiet {
-  justify-self: start;
+  justify-self: center;
   width: auto;
   height: 32px;
   padding: 0;
   border: 0;
   background: none;
-  box-shadow: none;
-  color: #6e6e73;
+  color: #0066cc;
   font-size: 14px;
+  font-weight: 500;
 }
 
 .quiet:hover {
@@ -120,9 +294,20 @@ button:disabled {
   cursor: default;
 }
 
+input {
+  transition:
+    border-color 0.15s,
+    outline-color 0.15s,
+    background 0.15s;
+}
+
 :focus-visible {
   border-color: #0071e3;
-  outline: 3px solid #0071e340;
+  outline: 3px solid #0071e333;
+}
+
+input:focus-visible {
+  background: #fff;
 }
 
 [role="alert"] {
@@ -133,15 +318,21 @@ button:disabled {
 .row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  min-height: 42px;
-  border-bottom: 1px solid #00000014;
+  gap: 12px;
+  min-height: 52px;
+  padding: 0 18px;
+  border-radius: 18px;
+  background: #f5f5f7;
+}
+
+.row button {
+  margin-left: auto;
 }
 
 .qr {
   width: 200px;
   height: 200px;
-  margin-left: -6px;
+  justify-self: center;
 }
 
 code {
