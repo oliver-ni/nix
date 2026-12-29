@@ -7,7 +7,21 @@
 
 let
   domain = "ochazuke.org";
-  python3Packages = pkgs.home-assistant.python3Packages;
+
+  # The Litter-Robot 5 Pro's camera often answers a stream request with a
+  # cut-off reply; ask again right away instead of waiting out the timeout.
+  # Patched in Home Assistant's own package set: the module also loads the
+  # stock litterrobot requirements for the custom component's domain, and a
+  # second, unpatched pylitterbot would come first on PYTHONPATH.
+  home-assistant = pkgs.home-assistant.override {
+    packageOverrides = final: prev: {
+      pylitterbot = prev.pylitterbot.overridePythonAttrs (old: {
+        patches = (old.patches or [ ]) ++ [ ./home-assistant/pylitterbot.patch ];
+      });
+    };
+  };
+
+  python3Packages = home-assistant.python3Packages;
 
   sdp-transform = python3Packages.buildPythonPackage rec {
     pname = "sdp-transform";
@@ -126,12 +140,6 @@ let
     '';
   };
 
-  # The Litter-Robot 5 Pro's camera often answers a stream request with a
-  # cut-off reply; ask again right away instead of waiting out the timeout.
-  pylitterbot = python3Packages.pylitterbot.overridePythonAttrs (old: {
-    patches = (old.patches or [ ]) ++ [ ./home-assistant/pylitterbot.patch ];
-  });
-
   # Core's Whisker integration has no camera platform. This is core's
   # component, as shipped with the pinned Home Assistant, plus a live camera
   # and a clip archive for the Litter-Robot 5 Pro; as a custom component it
@@ -157,7 +165,7 @@ let
       ${pkgs.jq}/bin/jq '.version = "${pkgs.home-assistant.version}-camera" | .dependencies = ["ffmpeg", "http"]' manifest.json > m && mv m manifest.json
     '';
 
-    dependencies = [ pylitterbot ];
+    dependencies = [ python3Packages.pylitterbot ];
     ignoreVersionRequirement = [ "pylitterbot" ];
   };
 in
@@ -165,6 +173,7 @@ in
 {
   services.home-assistant = {
     enable = true;
+    package = home-assistant;
     extraComponents = [
       "aranet"
       "default_config"
