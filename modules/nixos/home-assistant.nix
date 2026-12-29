@@ -72,9 +72,34 @@ let
     ignoreVersionRequirement = [ "websockets" ];
   };
 
-  # Granary 2 Vision feeder: status and controls from the community
-  # integration, plus an archive of its recorded clips under Media. The live
-  # camera needs the integration's own go2rtc build and is not set up here.
+  # go2rtc with a petlibro:// source for the feeder's camera, which speaks a
+  # TUTK-family protocol over UDP 32761 on the LAN. The Petlibro integration
+  # runs it itself; unpatched it downloads this build as a binary.
+  petlibro-go2rtc = pkgs.buildGoModule rec {
+    pname = "petlibro-go2rtc";
+    version = "0.3.12";
+
+    src = pkgs.fetchFromGitHub {
+      owner = "KadenThomp36";
+      repo = "Petlibro-Home-Assistant";
+      rev = "b2deeb55c73ecf4789f6e5bfa39c36d099af5cfc";
+      hash = "sha256-HtsKG67eIoiXT75UmSkcIxhdBT/rg2EjfwbEYuSdFHc=";
+    };
+    sourceRoot = "${src.name}/addon/go2rtc";
+    vendorHash = "sha256-fbDHuLuajAMOQwqyvLdQJYglcygjo4EDqPEjeiSWz2Y=";
+
+    subPackages = [ "." ];
+    env.CGO_ENABLED = 0;
+    ldflags = [
+      "-s"
+      "-w"
+    ];
+    doCheck = false;
+    meta.mainProgram = "go2rtc";
+  };
+
+  # Granary 2 Vision feeder: status, controls and live camera from the
+  # community integration, plus an archive of its recorded clips under Media.
   petlibro = pkgs.buildHomeAssistantComponent rec {
     owner = "jjjonesjr33";
     domain = "petlibro";
@@ -88,7 +113,11 @@ let
     };
 
     patches = [ ./home-assistant/petlibro.patch ];
-    postPatch = "cp ${./home-assistant/petlibro-clips.py} custom_components/petlibro/clips.py";
+    postPatch = ''
+      cp ${./home-assistant/petlibro-clips.py} custom_components/petlibro/clips.py
+      substituteInPlace custom_components/petlibro/go2rtc.py \
+        --replace-fail "machine = platform.machine()" "return '${lib.getExe petlibro-go2rtc}'"
+    '';
   };
 
   # Core's Whisker integration has no camera platform. This is core's
