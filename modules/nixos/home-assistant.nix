@@ -224,6 +224,17 @@ in
     };
   };
 
+  # The UniFi VPN (192.168.2.0/24) reaches Home Assistant through Caddy but
+  # arrives on the LAN interface, where go2rtc's WebRTC port is closed.
+  networking.firewall = {
+    extraCommands = ''
+      iptables -I nixos-fw -i enp4s0 -s 192.168.2.0/24 -p tcp --dport 18555 -j nixos-fw-accept
+    '';
+    extraStopCommands = ''
+      iptables -D nixos-fw -i enp4s0 -s 192.168.2.0/24 -p tcp --dport 18555 -j nixos-fw-accept 2>/dev/null || true
+    '';
+  };
+
   # The three integrations cut and join their recorded clips with ffmpeg.
   systemd.services.home-assistant = {
     path = [ pkgs.ffmpeg-headless ];
