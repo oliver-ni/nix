@@ -94,14 +94,39 @@ function show(title, subtitle, ...children) {
   main.querySelector("input:not([tabindex='-1'])")?.focus();
 }
 
+const brand = h(
+  "p",
+  { className: "site" },
+  h("img", { className: "mark", src: "/pkg/img/logo-square.svg", alt: "" }),
+  "ochazuke",
+);
+
+// The logo stays put while everything below it changes.
 function render(title, subtitle, children) {
   document.title = title;
-  main.replaceChildren(
-    h("p", { className: "site" }, h("span", { className: "mark", textContent: "🍵" }), "ochazuke"),
+  if (!brand.isConnected) main.append(brand);
+  fadeOut([...main.children].slice(1));
+  main.append(
     h("h1", { textContent: title }),
     ...(subtitle ? [h("p", { className: "muted", textContent: subtitle })] : []),
     ...children.filter(Boolean),
   );
+}
+
+// Takes `old` off the card and fades it out where it was.
+function fadeOut(old) {
+  if (still.matches || !old.length) return old.forEach((el) => el.remove());
+  const { left, top, width } = main.getBoundingClientRect();
+  const ghost = h("div", { className: "leaving", inert: true, ariaHidden: "true" });
+  Object.assign(ghost.style, {
+    left: `${left + scrollX}px`,
+    top: `${top + scrollY}px`,
+    width: `${width}px`,
+  });
+  ghost.append(brand.cloneNode(true), ...old);
+  document.body.append(ghost);
+  ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, easing: "ease-out" }).onfinish =
+    () => ghost.remove();
 }
 
 const alertLine = (text = "") => {
@@ -582,7 +607,7 @@ function resetCode() {
     "Set up or reset your account",
     null,
     form([field("Code", { name: "token", autocomplete: "off" })], "Continue", ({ token }) => {
-      location.search = new URLSearchParams({ token: token.trim() });
+      return go(`/ui/reset?${new URLSearchParams({ token: token.trim() })}`);
     }),
     alertLine(),
   );
@@ -636,7 +661,7 @@ function account(status) {
         "Back",
         async () => {
           await api("/v1/credential/_cancel", session);
-          location.assign("/ui/profile");
+          await go("/ui/profile");
         },
         "quiet",
       ),
@@ -768,4 +793,22 @@ async function start() {
   }
 }
 
-run(start);
+// Moves between these pages without reloading them. One at a time, so the last
+// place asked for is the one that ends up on screen.
+let arriving = Promise.resolve();
+const arrive = () => (arriving = arriving.catch(() => {}).then(start));
+
+function go(href) {
+  if (href !== location.pathname) history.pushState(null, "", href);
+  return arrive();
+}
+
+addEventListener("popstate", () => run(arrive));
+main.addEventListener("click", (e) => {
+  const href = e.target.closest("a")?.getAttribute("href");
+  if (!href?.startsWith("/ui/") || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  run(() => go(href));
+});
+
+run(arrive);
