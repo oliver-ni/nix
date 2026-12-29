@@ -137,16 +137,16 @@ views:
           - type: markdown
             title: Today's schedule
             content: |
-              {% set feeds = state_attr('binary_sensor.granary_2_vision_feeding_schedule', 'schedule') or [] %}
-              {% for feed in feeds | selectattr('today') | sort(attribute='time') %}
-              {% if loop.first %}
+              {% set feeds = (state_attr('binary_sensor.granary_2_vision_feeding_schedule', 'schedule') or []) | selectattr('today') | sort(attribute='time') %}
+              {% if feeds %}
               | Time | Amount | |
               |:--|:--|:--|
-              {% endif %}
+              {%- for feed in feeds %}
               | {{ strptime(feed.time, '%H:%M').strftime('%-I:%M %p') }} | {{ feed.amount_g }} g | {{ 'Off' if not feed.enabled else feed.state | replace('_', ' ') | capitalize }} |
+              {%- endfor %}
               {% else %}
               No feeds scheduled today.
-              {% endfor %}
+              {% endif %}
           - type: tile
             entity: button.granary_2_vision_manual_feed
             name: Feed now
