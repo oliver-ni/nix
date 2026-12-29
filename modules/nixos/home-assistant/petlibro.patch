@@ -1,42 +1,60 @@
-diff -ru a/custom_components/petlibro/camera.py b/custom_components/petlibro/camera.py
---- a/custom_components/petlibro/camera.py	2026-12-26 14:26:56.082625587 +0000
-+++ b/custom_components/petlibro/camera.py	2026-12-26 14:26:56.089625588 +0000
-@@ -22,6 +22,7 @@
- from homeassistant.helpers.aiohttp_client import async_get_clientsession
- from homeassistant.helpers.entity_platform import AddEntitiesCallback
- 
-+from .clips import async_archive_clips
- from .const import CONF_CAMERA_HOST, CONF_CAMERA_STREAM_URL, DOMAIN, IntegrationSetting
- from .devices.feeders.granary_smart_camera_feeder import GranarySmartCameraFeeder
- from .entity import PetLibroEntity, PetLibroEntityDescription
-@@ -124,6 +125,11 @@
-     if not feeders:
-         return
- 
-+    for device in feeders:
-+        entry.async_create_background_task(
-+            hass, async_archive_clips(hass, device), "petlibro clip archive"
-+        )
-+
-     stream_url = (entry.options.get(CONF_CAMERA_STREAM_URL) or "").strip() or None
-     host = (entry.options.get(CONF_CAMERA_HOST) or "").strip() or None
-     enabled = entry.options.get(IntegrationSetting.CAMERA_STREAM, IntegrationSetting.CAMERA_STREAM.default)
-diff -ru a/custom_components/petlibro/manifest.json b/custom_components/petlibro/manifest.json
---- a/custom_components/petlibro/manifest.json	2026-12-26 14:26:56.083625587 +0000
-+++ b/custom_components/petlibro/manifest.json	2026-12-26 14:26:56.091625589 +0000
-@@ -6,6 +6,7 @@
-     "@jjjonesjr33"
-   ],
-   "config_flow": true,
-+  "dependencies": ["ffmpeg"],
-   "documentation": "https://github.com/jjjonesjr33/petlibro",
-   "integration_type": "hub",
-   "iot_class": "cloud_polling",
 diff --git a/custom_components/petlibro/api.py b/custom_components/petlibro/api.py
-index 82cc9d1..baafac8 100644
+index 82cc9d1..e7fcaea 100644
 --- a/custom_components/petlibro/api.py
 +++ b/custom_components/petlibro/api.py
-@@ -1247,35 +1247,24 @@ class PetLibroAPI:
+@@ -19,7 +19,8 @@ from hashlib import md5
+ import sys
+ from urllib.parse import urljoin
+ from typing import Any, Dict, List, TypeAlias
+-from datetime import timedelta
++from datetime import datetime, timedelta
++from zoneinfo import ZoneInfo
+ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
+ from homeassistant.util.dt import utcnow
+ from .exceptions import PetLibroAPIError, PetLibroInvalidAuth
+@@ -579,6 +580,41 @@ class PetLibroAPI:
+     async def device_feeding_plan_list(self, serial: str) -> List[Dict[str, Any]]:
+         return await self.session.post_serial("/device/feedingPlan/list", serial)
+ 
++    async def device_calendar_feeding_plan(self, serial: str) -> tuple[list, dict]:
++        """Read the calendar feeding schedule in the shape of the plan list and today's plan.
++
++        Feeders set up with the app's calendar schedule have an empty
++        /device/feedingPlan list. The calendar plans are read only here: the
++        plan buttons and services use the older endpoints.
++        """
++        listed = await self.session.post_serial("/device/feeding/plan/calendar/list", serial) or {}
++        today = await self.session.post_serial("/device/feeding/plan/calendar/today", serial) or {}
++        this_day = datetime.now(ZoneInfo(self.time_zone)).date().isoformat()
++        plans = [
++            {**plan, "id": plan["planId"], "timezone": self.time_zone}
++            for plan in listed.get("plans") or []
++            if plan.get("planId")
++            and (plan.get("endExecutionDay") or this_day) >= this_day
++        ]
++        # The calendar reports 0 for a pending feed and stamps a dispensed one;
++        # the entities expect the older codes (1 pending, 3 dispensed).
++        today_plans = [
++            {
++                **plan,
++                "index": index,
++                "state": 3 if plan.get("actualExecutionTime") else 1 if plan.get("state") == 0 else 6,
++            }
++            for index, plan in enumerate(today.get("plans") or [])
++        ]
++        self.calendar_plan_ids = {plan["id"] for plan in plans}
++        return plans, {**today, "plans": today_plans}
++
++    def _refuse_calendar_plan(self, plan_id) -> None:
++        if str(plan_id) in {str(known) for known in getattr(self, "calendar_plan_ids", ())}:
++            raise PetLibroAPIError(
++                "This plan belongs to the app's calendar schedule, which is read only here; change it in the PETLIBRO app"
++            )
++
+     async def device_wet_feeding_plan(self, serial: str) -> Dict[str, Any]:
+         return await self.session.post_serial("/device/wetFeedingPlan/wetListV3", serial)
+ 
+@@ -1247,35 +1283,24 @@ class PetLibroAPI:
              _LOGGER.error(f"Failed to set display text for device {serial}: {e}")
              raise
  
@@ -85,11 +103,163 @@ index 82cc9d1..baafac8 100644
          except aiohttp.ClientError as err:
              _LOGGER.error(f"Failed to trigger manual feeding for device {serial}: {err}")
              raise PetLibroAPIError(f"Error triggering manual feeding: {err}")
+@@ -1620,6 +1645,7 @@ class PetLibroAPI:
+ 
+     async def feeding_plan_toggle(self, serial: str, plan: dict) -> None:
+         """Enable or disable an existing feeding plan via the /enable endpoint."""
++        self._refuse_calendar_plan(plan["id"])
+         await self.session.post("/device/feedingPlan/enable", json={
+             "deviceSn": serial,
+             "planId": plan["id"],
+@@ -1628,6 +1654,7 @@ class PetLibroAPI:
+ 
+     async def feeding_plan_delete(self, serial: str, plan_id: int) -> None:
+         """Permanently remove a feeding plan."""
++        self._refuse_calendar_plan(plan_id)
+         await self.session.post("/device/feedingPlan/remove", json={
+             "deviceSn": serial,
+             "planId": plan_id,
+@@ -1650,6 +1677,7 @@ class PetLibroAPI:
+ 
+     async def feeding_plan_today_skip(self, serial: str, plan_id: int, skip: bool) -> None:
+         """Skip or un-skip a single feeding plan event for today only."""
++        self._refuse_calendar_plan(plan_id)
+         await self.session.post("/device/feedingPlan/enableTodaySingle", json={
+             "deviceSn": serial,
+             "planId": plan_id,
+@@ -1658,6 +1686,7 @@ class PetLibroAPI:
+         
+     async def feeding_plan_update(self, serial: str, plan: dict) -> None:
+         """Enable, disable, or edit an existing feeding plan."""
++        self._refuse_calendar_plan(plan["id"])
+         await self.session.post("/device/feedingPlan/update", json={
+             "id": plan["id"],
+             "deviceSn": serial,
+diff --git a/custom_components/petlibro/camera.py b/custom_components/petlibro/camera.py
+index 8aa7b9a..e110eb8 100644
+--- a/custom_components/petlibro/camera.py
++++ b/custom_components/petlibro/camera.py
+@@ -22,6 +22,7 @@ from homeassistant.core import Event, HomeAssistant
+ from homeassistant.helpers.aiohttp_client import async_get_clientsession
+ from homeassistant.helpers.entity_platform import AddEntitiesCallback
+ 
++from .clips import async_archive_clips
+ from .const import CONF_CAMERA_HOST, CONF_CAMERA_STREAM_URL, DOMAIN, IntegrationSetting
+ from .devices.feeders.granary_smart_camera_feeder import GranarySmartCameraFeeder
+ from .entity import PetLibroEntity, PetLibroEntityDescription
+@@ -124,6 +125,11 @@ async def async_setup_entry(
+     if not feeders:
+         return
+ 
++    for device in feeders:
++        entry.async_create_background_task(
++            hass, async_archive_clips(hass, device), "petlibro clip archive"
++        )
++
+     stream_url = (entry.options.get(CONF_CAMERA_STREAM_URL) or "").strip() or None
+     host = (entry.options.get(CONF_CAMERA_HOST) or "").strip() or None
+     enabled = entry.options.get(IntegrationSetting.CAMERA_STREAM, IntegrationSetting.CAMERA_STREAM.default)
 diff --git a/custom_components/petlibro/devices/feeders/granary_2_vision_feeder.py b/custom_components/petlibro/devices/feeders/granary_2_vision_feeder.py
-index b1e15b7..8627262 100644
+index b1e15b7..3add07e 100644
 --- a/custom_components/petlibro/devices/feeders/granary_2_vision_feeder.py
 +++ b/custom_components/petlibro/devices/feeders/granary_2_vision_feeder.py
-@@ -143,6 +143,16 @@ class Granary2VisionFeeder(GranarySmartCameraFeeder):
+@@ -1,5 +1,10 @@
+ import aiohttp
++import json
++from datetime import datetime, time, timedelta
+ from logging import getLogger
++from zoneinfo import ZoneInfo
++
++from homeassistant.util import dt as dt_util
+ 
+ from ...exceptions import PetLibroAPIError
+ from .granary_smart_camera_feeder import GranarySmartCameraFeeder
+@@ -21,9 +26,43 @@ class Granary2VisionFeeder(GranarySmartCameraFeeder):
+     reuses its entities. Can be split into a standalone class if desired.
+     """
+ 
++    _no_plan_list = False
++    _calendar_plan: dict = {}
++
++    def update_data(self, data: dict) -> None:
++        """Keep the last calendar schedule while the plan list reads empty."""
++        if "feedingPlan" in data:
++            self._no_plan_list = not data["feedingPlan"]
++            if self._no_plan_list:
++                data = {**data, **self._calendar_plan}
++        super().update_data(data)
++
+     async def refresh(self):
+         """Refresh the device data from the API."""
+         await super().refresh()
++        if self._no_plan_list:
++            try:
++                plans, today = await self.api.device_calendar_feeding_plan(self.serial)
++                # Plans that start later count for the next feed, not for today's schedule.
++                this_day = dt_util.now().date().isoformat()
++                started = [
++                    plan for plan in plans
++                    if (plan.get("startExecutionDay") or this_day) <= this_day
++                ]
++                self._calendar_plan = (
++                    {
++                        "feedingPlan": started,
++                        "getfeedingplantoday": today,
++                        "calendarFeedingPlan": plans,
++                    }
++                    if plans
++                    else {}
++                )
++                self.update_data(
++                    self._calendar_plan or {"feedingPlan": [], "calendarFeedingPlan": []}
++                )
++            except PetLibroAPIError as err:
++                _LOGGER.error(f"Error refreshing calendar feeding plan for Granary2VisionFeeder: {err}")
+         try:
+             free_feeding_setting = await self.api.device_get_free_feeding_setting(self.serial)
+             self.update_data({
+@@ -51,6 +90,40 @@ class Granary2VisionFeeder(GranarySmartCameraFeeder):
+             self.update_data({"dataRealInfo": {}})
+             _LOGGER.error(f"Error refreshing data real info for Granary2VisionFeeder: {err}")
+ 
++    @property
++    def get_next_feed(self) -> dict:
++        """Get the next scheduled feed, keeping to each calendar plan's start and end day."""
++        if not self._calendar_plan:
++            return super().get_next_feed
++        now_utc = dt_util.now(dt_util.UTC)
++        next_feed = {}
++        for feed in self._data.get("calendarFeedingPlan", []):
++            if not (feed.get("enable") and ":" in (feed.get("executionTime") or "")):
++                continue
++            timezone = ZoneInfo(feed.get("timezone") or "UTC")
++            now_local = now_utc.astimezone(timezone)
++            hour, minute = map(int, feed["executionTime"].split(":"))
++            try:
++                repeat_days = json.loads(feed.get("repeatDay") or "[]")
++            except (TypeError, ValueError):
++                repeat_days = []
++            for ahead in range(8):
++                day = now_local.date() + timedelta(days=ahead)
++                if repeat_days and day.isoweekday() not in repeat_days:
++                    continue
++                if day.isoformat() < (feed.get("startExecutionDay") or day.isoformat()):
++                    continue
++                if day.isoformat() > (feed.get("endExecutionDay") or day.isoformat()):
++                    break
++                feed_time = datetime.combine(day, time(hour, minute), timezone)
++                if feed_time <= now_local:
++                    continue
++                feed_time_utc = feed_time.astimezone(dt_util.UTC)
++                if not next_feed or feed_time_utc < next_feed["utc_time"]:
++                    next_feed = {"id": feed["id"], "utc_time": feed_time_utc}
++                break
++        return next_feed
++
+     @property
+     def night_vision(self) -> str:
+         """Return the current night vision mode.
+@@ -143,6 +216,16 @@ class Granary2VisionFeeder(GranarySmartCameraFeeder):
          """Return whether this product uses combined single-bowl telemetry."""
          return self.bowl_mode == "SINGLE_BOWL"
  
@@ -106,3 +276,15 @@ index b1e15b7..8627262 100644
      @property
      def supports_dual_bowl(self) -> bool:
          """Return whether this product reports separate left/right bowl telemetry."""
+diff --git a/custom_components/petlibro/manifest.json b/custom_components/petlibro/manifest.json
+index c5edfdb..ac51417 100644
+--- a/custom_components/petlibro/manifest.json
++++ b/custom_components/petlibro/manifest.json
+@@ -6,6 +6,7 @@
+     "@jjjonesjr33"
+   ],
+   "config_flow": true,
++  "dependencies": ["ffmpeg"],
+   "documentation": "https://github.com/jjjonesjr33/petlibro",
+   "integration_type": "hub",
+   "iot_class": "cloud_polling",
