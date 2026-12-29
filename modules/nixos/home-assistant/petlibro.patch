@@ -160,7 +160,7 @@ index 8aa7b9a..e110eb8 100644
      host = (entry.options.get(CONF_CAMERA_HOST) or "").strip() or None
      enabled = entry.options.get(IntegrationSetting.CAMERA_STREAM, IntegrationSetting.CAMERA_STREAM.default)
 diff --git a/custom_components/petlibro/devices/feeders/granary_2_vision_feeder.py b/custom_components/petlibro/devices/feeders/granary_2_vision_feeder.py
-index b1e15b7..64268be 100644
+index b1e15b7..3add07e 100644
 --- a/custom_components/petlibro/devices/feeders/granary_2_vision_feeder.py
 +++ b/custom_components/petlibro/devices/feeders/granary_2_vision_feeder.py
 @@ -1,5 +1,10 @@
@@ -174,7 +174,7 @@ index b1e15b7..64268be 100644
  
  from ...exceptions import PetLibroAPIError
  from .granary_smart_camera_feeder import GranarySmartCameraFeeder
-@@ -21,9 +26,41 @@ class Granary2VisionFeeder(GranarySmartCameraFeeder):
+@@ -21,9 +26,43 @@ class Granary2VisionFeeder(GranarySmartCameraFeeder):
      reuses its entities. Can be split into a standalone class if desired.
      """
  
@@ -210,13 +210,15 @@ index b1e15b7..64268be 100644
 +                    if plans
 +                    else {}
 +                )
-+                self.update_data(self._calendar_plan or {"feedingPlan": []})
++                self.update_data(
++                    self._calendar_plan or {"feedingPlan": [], "calendarFeedingPlan": []}
++                )
 +            except PetLibroAPIError as err:
 +                _LOGGER.error(f"Error refreshing calendar feeding plan for Granary2VisionFeeder: {err}")
          try:
              free_feeding_setting = await self.api.device_get_free_feeding_setting(self.serial)
              self.update_data({
-@@ -51,6 +88,40 @@ class Granary2VisionFeeder(GranarySmartCameraFeeder):
+@@ -51,6 +90,40 @@ class Granary2VisionFeeder(GranarySmartCameraFeeder):
              self.update_data({"dataRealInfo": {}})
              _LOGGER.error(f"Error refreshing data real info for Granary2VisionFeeder: {err}")
  
@@ -257,7 +259,7 @@ index b1e15b7..64268be 100644
      @property
      def night_vision(self) -> str:
          """Return the current night vision mode.
-@@ -143,6 +214,16 @@ class Granary2VisionFeeder(GranarySmartCameraFeeder):
+@@ -143,6 +216,16 @@ class Granary2VisionFeeder(GranarySmartCameraFeeder):
          """Return whether this product uses combined single-bowl telemetry."""
          return self.bowl_mode == "SINGLE_BOWL"
  
