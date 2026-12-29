@@ -97,8 +97,8 @@ views:
             target:
               entity_id:
                 - sensor.granary_2_vision_last_feed_time
-                - sensor.eversweet_ultra_ai_last_pet_to_drink
-                - sensor.litter_robot_5_pro_status_code
+                - sensor.fountain
+                - sensor.litter_box
 
       - type: grid
         cards:
@@ -239,19 +239,6 @@ views:
                 name: Manual feed quantity
               - entity: button.granary_2_vision_manual_feed
                 name: Manual feed
-          - type: entities
-            title: Schedule
-            entities:
-              - entity: sensor.granary_2_vision_next_feed_time
-                name: Next feed time
-              - entity: select.granary_2_vision_feeding_schedule
-                name: Feeding schedule
-              - entity: button.granary_2_vision_enable_feeding_schedule
-                name: Enable feeding schedule
-              - entity: button.granary_2_vision_disable_feeding_schedule
-                name: Disable feeding schedule
-              - entity: button.granary_2_vision_skip_selected_plan_today
-                name: Skip selected plan today
       - type: grid
         cards:
           - type: entities
