@@ -32,3 +32,77 @@ diff -ru a/custom_components/petlibro/manifest.json b/custom_components/petlibro
    "documentation": "https://github.com/jjjonesjr33/petlibro",
    "integration_type": "hub",
    "iot_class": "cloud_polling",
+diff --git a/custom_components/petlibro/api.py b/custom_components/petlibro/api.py
+index 82cc9d1..baafac8 100644
+--- a/custom_components/petlibro/api.py
++++ b/custom_components/petlibro/api.py
+@@ -1247,35 +1247,24 @@ class PetLibroAPI:
+             _LOGGER.error(f"Failed to set display text for device {serial}: {e}")
+             raise
+ 
+-    async def set_manual_feed(self, serial: str, feed_value=1) -> JSON: # Provide a default argument for the feed value just in case this works differently with other feeders
++    async def set_manual_feed(self, serial: str, feed_value=1, dual: bool = False) -> JSON:
+         """Trigger manual feeding for a specific device."""
+         _LOGGER.debug(f"Triggering manual feeding for device with serial: {serial}")
++        portions = int(feed_value)
++        # Two-bowl feeders take a portion count per bowl, as the app sends it;
++        # they accept a lone grainNum without dispensing anything.
++        amounts = (
++            {"leftGrainNum": portions, "rightGrainNum": portions}
++            if dual
++            else {"grainNum": portions}
++        )
+         try:
+-            # Generate a dynamic request ID for the manual feeding
+-            request_id = str(uuid.uuid4()).replace("-", "")
+-
+-            # Send the POST request to trigger manual feeding
+-            response = await self.session.post("/device/device/manualFeeding", json={
++            # session.post returns the parsed "data" field and raises on an API error.
++            return await self.session.post("/device/device/manualFeeding", json={
+                 "deviceSn": serial,
+-                "grainNum": int(feed_value),  # Number of grains dispensed, make sure it's an integer and not a float
+-                "requestId": request_id  # Use dynamic request ID
++                **amounts,
++                "requestId": uuid.uuid4().hex,
+             })
+-
+-            # Check if response is already parsed (since response is an integer here)
+-            if isinstance(response, int):
+-                _LOGGER.debug(f"Manual feeding successful, returned code: {response}")
+-                return response
+-            
+-            # If response is a dictionary (JSON), handle it
+-            response_data = await response.json()
+-            _LOGGER.debug(f"Manual feeding response data: {response_data}")
+-            
+-            # Check if the response indicates success
+-            if response.status != 200 or response_data.get("code") != 0:
+-                raise PetLibroAPIError(f"Failed to trigger manual feeding: {response_data.get('msg')}")
+-
+-            return response_data
+-
+         except aiohttp.ClientError as err:
+             _LOGGER.error(f"Failed to trigger manual feeding for device {serial}: {err}")
+             raise PetLibroAPIError(f"Error triggering manual feeding: {err}")
+diff --git a/custom_components/petlibro/devices/feeders/granary_2_vision_feeder.py b/custom_components/petlibro/devices/feeders/granary_2_vision_feeder.py
+index b1e15b7..8627262 100644
+--- a/custom_components/petlibro/devices/feeders/granary_2_vision_feeder.py
++++ b/custom_components/petlibro/devices/feeders/granary_2_vision_feeder.py
+@@ -143,6 +143,16 @@ class Granary2VisionFeeder(GranarySmartCameraFeeder):
+         """Return whether this product uses combined single-bowl telemetry."""
+         return self.bowl_mode == "SINGLE_BOWL"
+ 
++    async def set_manual_feed(self) -> None:
++        """Dispense the manual feed quantity, to each bowl on a two-bowl unit."""
++        try:
++            await self.api.set_manual_feed(
++                self.serial, self.manual_feed_quantity, dual=self.supports_dual_bowl
++            )
++            await self.refresh()
++        except aiohttp.ClientError as err:
++            raise PetLibroAPIError(f"Error triggering manual feed: {err}") from err
++
+     @property
+     def supports_dual_bowl(self) -> bool:
+         """Return whether this product reports separate left/right bowl telemetry."""
