@@ -16,6 +16,7 @@ import sys
 import time
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
+from statistics import median
 
 import requests
 
@@ -55,6 +56,9 @@ def sonarr(method, path, **kwargs):
 def prefer_first_episode(torrent, files):
     videos = [f for f in files if Path(f["name"]).suffix.lower() in VIDEO]
     if len(videos) > 1 and all(f["priority"] == 1 for f in files):
+        # Samples and creditless openings are far shorter than an episode.
+        typical = median(f["size"] for f in videos)
+        videos = [f for f in videos if f["size"] >= typical / 2]
         qb("POST", "torrents/filePrio", data={"hash": torrent["hash"], "id": videos[0]["index"], "priority": MAX_PRIORITY})
         log(f"downloading first: {videos[0]['name']}")
 
