@@ -35,6 +35,7 @@ QB_AUTH = tuple((CREDENTIALS / "qbittorrent-auth").read_text().strip().split(":"
 SONARR_HEADERS = {"X-Api-Key": (CREDENTIALS / "sonarr-api-key").read_text().strip()}
 VIDEO = {".mkv", ".mp4", ".avi", ".m4v", ".ts"}
 MAX_PRIORITY = 7
+QUEUE_WAIT_SECONDS = 120
 
 
 def log(*args):
@@ -63,16 +64,26 @@ def prefer_first_episode(torrent, files):
         log(f"downloading first: {videos[0]['name']}")
 
 
+def queued_episodes(torrent):
+    """Sonarr's queue rows for the torrent, by episode id. It lists a new
+    download at its next refresh, a minute apart, which a file can beat home."""
+    while True:
+        queue = sonarr("GET", "queue", params={"pageSize": 1000})["records"]
+        rows = {q["episodeId"]: q for q in queue if (q.get("downloadId") or "").lower() == torrent["hash"].lower() and q.get("episodeId")}
+        if rows or time.time() > torrent["added_on"] + QUEUE_WAIT_SECONDS:
+            return rows
+        time.sleep(POLL_SECONDS)
+
+
 def import_episode(torrent, path):
+    rows = queued_episodes(torrent)
     [current] = qb("GET", "torrents/info", params={"hashes": torrent["hash"]}).json()
     if current["progress"] == 1:
         return
-    queue = sonarr("GET", "queue", params={"pageSize": 1000})["records"]
-    wanted = {q["episodeId"] for q in queue if (q.get("downloadId") or "").lower() == torrent["hash"].lower() and q.get("episodeId")}
     # Asking by downloadId returns nothing until the torrent is done.
     for item in sonarr("GET", "manualimport", params={"folder": str(path), "filterExistingFiles": "false"}):
         episodes = {e["id"] for e in item.get("episodes") or []}
-        if item["rejections"] or not episodes or not episodes <= wanted:
+        if item["rejections"] or not episodes or not episodes <= rows.keys():
             log(f"leaving for Sonarr: {path.name}: {[r['reason'] for r in item['rejections']]}")
             continue
         file = {k: item[k] for k in ("path", "quality", "languages", "releaseGroup", "indexerFlags", "releaseType") if k in item}
