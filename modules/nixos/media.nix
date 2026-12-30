@@ -285,7 +285,17 @@ in
 
     services = lib.mkMerge [
       {
-        jellyfin.serviceConfig.UMask = lib.mkForce "0002";
+        jellyfin = {
+          serviceConfig.UMask = lib.mkForce "0002";
+          # Jellyfin waits this many seconds after a library change before it
+          # scans, 60 by default, in case the file is still being written. The
+          # arrs hardlink finished files in, so there is nothing to wait for.
+          preStart = ''
+            if [ -e /var/lib/jellyfin/config/system.xml ]; then
+              sed -i 's|<LibraryMonitorDelay>[0-9]*<|<LibraryMonitorDelay>5<|' /var/lib/jellyfin/config/system.xml
+            fi
+          '';
+        };
         prowlarr.preStart = ''
           install -Dm644 ${nyaaBatches} "$STATE_DIRECTORY/Definitions/Custom/nyaasi-batches.yml"
         '';
