@@ -35,6 +35,11 @@ let
     libraries = [ pkgs.python3Packages.requests ];
     flakeIgnore = [ "E501" ];
   } (builtins.readFile ./seedbox/ratio-grab.py);
+
+  pull = pkgs.writers.writePython3Bin "seedbox-pull" {
+    libraries = [ pkgs.python3Packages.requests ];
+    flakeIgnore = [ "E501" ];
+  } (builtins.readFile ./seedbox/pull.py);
 in
 {
   # A Whatbox slot, used for private-tracker torrents that need long seeding.
@@ -68,55 +73,80 @@ in
       "/radarr"
     ];
 
-    # `sync` makes home mirror the slot's arr folders: once a torrent is
-    # imported and the ratio grab below removes it from the slot, its download
-    # copy disappears here too (library imports are hardlinks, so nothing is
-    # lost). It only ever writes at home; the slot is read. `--inplace=false`
-    # writes in-flight files under a temp name so the arrs never see a
-    # half-copied release.
-    # Only the arr categories come home; the slot's other folders stay.
-    # `--size-only`: finished torrent files never change, and modtimes of
-    # already-landed copies do not match the slot's, so size is the only
-    # comparison that neither re-copies nor hashes. It also makes a copy of an
-    # unfinished file permanent, and qBittorrent's files have their final size
-    # from the first piece on, so `--min-age` alone is not enough. The slot's
-    # qBittorrent appends `.!qB` to incomplete files (asserted by the ratio
-    # grab below) and renames each one when it completes; excluding them is
-    # what makes "completed" true.
+    # Copies each finished file of the arr categories home and imports episodes
+    # while the rest of their pack is still downloading (see the script); the
+    # slot's other folders stay. `--inplace=false` writes in-flight files under
+    # a temp name so the arrs never see a half-copied release.
     services.seedbox-pull = {
       description = "Pull completed seedbox downloads home";
+      wantedBy = [ "multi-user.target" ];
       after = [ "network-online.target" ];
       wants = [ "network-online.target" ];
-      # A pull can run for hours; a switch that waited on it would block. The
-      # timer picks up the new unit on its next run.
-      restartIfChanged = false;
       path = [ pkgs.rclone ];
       environment = rcloneRemote // {
         RCLONE_CACHE_DIR = "/var/cache/seedbox-pull";
+        QBITTORRENT_URL = qbittorrent;
+        SONARR_URL = "http://localhost:8989";
+        CATEGORIES = builtins.toJSON [
+          "sonarr"
+          "radarr"
+        ];
+        DOWNLOADS = remoteDownloads;
+        LOCAL_DOWNLOADS = localDownloads;
+        TRANSFERS = "4";
+        POLL_SECONDS = "15";
       };
+      serviceConfig = {
+        ExecStart = "${pull}/bin/seedbox-pull";
+        Restart = "always";
+        RestartSec = 10;
+        User = "seedbox-pull";
+        Group = group;
+        UMask = "0002";
+        CacheDirectory = "seedbox-pull";
+        LoadCredential = [
+          "qbittorrent-auth:${config.age.secrets.seedbox-qbittorrent-auth.path}"
+          "sonarr-api-key:${config.age.secrets.sonarr-api-key.path}"
+        ];
+        # rclone can sit in a blocked read on SIGTERM; killing it is safe
+        # because in-flight files are temp-named.
+        TimeoutStopSec = 30;
+      };
+    };
+
+    # Once a torrent is imported and the ratio grab below removes it from the
+    # slot, this drops its download copy at home (library imports are
+    # hardlinks, so nothing is lost). Home is listed before the slot, so a file
+    # the pull lands in between is never taken for a removed one.
+    services.seedbox-prune = {
+      description = "Delete home copies of downloads removed from the seedbox";
+      after = [ "network-online.target" ];
+      wants = [ "network-online.target" ];
+      restartIfChanged = false;
+      path = [ pkgs.rclone ];
+      environment = rcloneRemote;
       script = ''
-        rclone sync --inplace=false --size-only --min-age 1m --transfers 8 --multi-thread-streams 4 \
-          --filter '- *.!qB' --filter '+ /{sonarr,radarr}/**' --filter '- *' \
-          "seedbox:${remoteDownloads}" "${localDownloads}"
+        cd "${localDownloads}"
+        export LC_ALL=C
+        find sonarr radarr -type f ! -name '*.partial' | sort > "$CACHE_DIRECTORY/home"
+        rclone lsf -R --files-only --filter '+ /{sonarr,radarr}/**' --filter '- *' "seedbox:${remoteDownloads}" > "$CACHE_DIRECTORY/slot"
+        sort "$CACHE_DIRECTORY/slot" | comm -23 "$CACHE_DIRECTORY/home" - | tr '\n' '\0' | xargs -0r rm -v --
+        find sonarr radarr -mindepth 1 -type d -empty -delete
       '';
       serviceConfig = {
         Type = "oneshot";
         User = "seedbox-pull";
         Group = group;
-        UMask = "0002";
-        CacheDirectory = "seedbox-pull";
-        # rclone can sit in a blocked read on SIGTERM; killing it is safe
-        # because in-flight files are temp-named and resume on the next run.
+        CacheDirectory = "seedbox-prune";
         TimeoutStopSec = 30;
       };
     };
 
-    timers.seedbox-pull = {
+    timers.seedbox-prune = {
       wantedBy = [ "timers.target" ];
       timerConfig = {
         OnBootSec = "2m";
-        OnUnitInactiveSec = "3m";
-        RandomizedDelaySec = "30s";
+        OnUnitInactiveSec = "10m";
       };
     };
 
