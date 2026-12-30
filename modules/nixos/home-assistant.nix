@@ -237,7 +237,8 @@ in
   };
 
   # Relays the litter box and fountain cameras: WebRTC to browsers on 18555,
-  # RTSP on loopback for snapshots. Ports as in Home Assistant's own go2rtc.
+  # RTSP on loopback for snapshots. Ports as in Home Assistant's own go2rtc,
+  # with WebRTC also on UDP 18555 so the firewall has one port to open.
   # go2rtc saves streams added over its API to the first config file and
   # rejects the request when it cannot, so that one lives in the state dir.
   systemd.services.go2rtc.serviceConfig.ExecStart = lib.mkForce (
@@ -251,10 +252,24 @@ in
       api.listen = "127.0.0.1:11984";
       rtsp.listen = "127.0.0.1:18554";
       webrtc = {
-        listen = ":18555/tcp";
+        listen = ":18555";
         ice_servers = [ ];
       };
     };
+  };
+
+  # The UniFi VPN (192.168.2.0/24) reaches Home Assistant through Caddy but
+  # arrives on the LAN interface, where go2rtc's WebRTC port is closed, so its
+  # browsers never get video from go2rtc. The home LAN itself stays closed.
+  networking.firewall = {
+    extraCommands = ''
+      iptables -I nixos-fw -i enp4s0 -s 192.168.2.0/24 -p tcp --dport 18555 -j nixos-fw-accept
+      iptables -I nixos-fw -i enp4s0 -s 192.168.2.0/24 -p udp --dport 18555 -j nixos-fw-accept
+    '';
+    extraStopCommands = ''
+      iptables -D nixos-fw -i enp4s0 -s 192.168.2.0/24 -p tcp --dport 18555 -j nixos-fw-accept 2>/dev/null || true
+      iptables -D nixos-fw -i enp4s0 -s 192.168.2.0/24 -p udp --dport 18555 -j nixos-fw-accept 2>/dev/null || true
+    '';
   };
 
   # The three integrations cut and join their recorded clips with ffmpeg.

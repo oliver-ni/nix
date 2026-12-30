@@ -49,7 +49,7 @@ in
       reverse_proxy localhost:5055
     }
 
-    # Read-only Sonarr and Radarr rows for the client, keyed server-side and
+    # Sonarr and Radarr rows for the client, keyed server-side and
     # open only to browsers holding a Seerr session (the arrs themselves have
     # no login). Mirrors docker/proxies.sh in the client repo.
     @sonarr {
@@ -79,6 +79,25 @@ in
         header_up -Cookie
       }
     }
+    # The arrs ask qBittorrent for progress once a minute; the client posts
+    # here for more while someone watches a download. The body is set here, so
+    # no other command gets through.
+    @sonarr-refresh {
+      method POST
+      path /sonarr/refresh-downloads
+    }
+    handle @sonarr-refresh {
+      import seerr_session
+      rewrite * /api/v3/command
+      request_body {
+        set `{"name":"RefreshMonitoredDownloads"}`
+      }
+      reverse_proxy localhost:8989 {
+        header_up X-Api-Key {file./run/credentials/caddy.service/sonarr-api-key}
+        header_up Content-Type application/json
+        header_up -Cookie
+      }
+    }
     handle /sonarr/* {
       respond 404
     }
@@ -92,6 +111,22 @@ in
       uri strip_prefix /radarr
       reverse_proxy localhost:7878 {
         header_up X-Api-Key {file./run/credentials/caddy.service/radarr-api-key}
+        header_up -Cookie
+      }
+    }
+    @radarr-refresh {
+      method POST
+      path /radarr/refresh-downloads
+    }
+    handle @radarr-refresh {
+      import seerr_session
+      rewrite * /api/v3/command
+      request_body {
+        set `{"name":"RefreshMonitoredDownloads"}`
+      }
+      reverse_proxy localhost:7878 {
+        header_up X-Api-Key {file./run/credentials/caddy.service/radarr-api-key}
+        header_up Content-Type application/json
         header_up -Cookie
       }
     }
