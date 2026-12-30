@@ -75,6 +75,14 @@ def queued_episodes(torrent):
         time.sleep(POLL_SECONDS)
 
 
+def best_quality(file, release):
+    """The file's quality, unless only the release title names the source;
+    Sonarr reads a missing source as television."""
+    def named(q):
+        return q["quality"]["source"] not in ("unknown", "television")
+    return release if named(release) and not named(file) else file
+
+
 def import_episode(torrent, path):
     rows = queued_episodes(torrent)
     [current] = qb("GET", "torrents/info", params={"hashes": torrent["hash"]}).json()
@@ -86,8 +94,9 @@ def import_episode(torrent, path):
         if item["rejections"] or not episodes or not episodes <= rows.keys():
             log(f"leaving for Sonarr: {path.name}: {[r['reason'] for r in item['rejections']]}")
             continue
-        file = {k: item[k] for k in ("path", "quality", "languages", "releaseGroup", "indexerFlags", "releaseType") if k in item}
+        file = {k: item[k] for k in ("path", "languages", "releaseGroup", "indexerFlags", "releaseType") if k in item}
         file |= {"seriesId": item["series"]["id"], "episodeIds": sorted(episodes), "downloadId": torrent["hash"].upper()}
+        file["quality"] = best_quality(item["quality"], rows[min(episodes)]["quality"])
         # copy hardlinks; a move would take the file from under the slot mirror.
         sonarr("POST", "command", json={"name": "ManualImport", "importMode": "copy", "files": [file]})
         log(f"importing early: {path.name}")
