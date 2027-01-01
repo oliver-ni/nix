@@ -710,7 +710,7 @@ function passkeyName(existing) {
 // Names set outside these pages may not say what they are.
 function passkeyLabel({ tag }, all) {
   if (all.length === 1) return "Passkey";
-  return /passkey/i.test(tag) ? tag : `${tag} passkey`;
+  return /passkey/i.test(tag) ? tag : `Passkey (${tag})`;
 }
 
 function newPassword(status) {
