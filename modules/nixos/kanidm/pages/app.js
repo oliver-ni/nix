@@ -627,13 +627,22 @@ function account(status) {
     setupTitle,
     usernameOf(status),
     ...status.passkeys.map((k) =>
-      row("passkey", k.tag, "Remove", () => again({ passkeyremove: k.uuid })),
+      row("passkey", passkeyLabel(k, status.passkeys), "Remove", () =>
+        again({ passkeyremove: k.uuid }),
+      ),
     ),
     password && row("password", "Password", "Change", () => newPassword(status)),
-    ...totps.map((name) => row("code", name, "Remove", () => again({ totpremove: name }))),
+    ...totps.map((name) =>
+      row("code", totps.length === 1 ? "Authenticator app" : name, "Remove", () =>
+        again({ totpremove: name }),
+      ),
+    ),
     passwordOpen && !password && choice("password", "Set a password", () => newPassword(status)),
     passkeysOpen && choice("passkey", "Add a passkey", addPasskey),
-    passwordOpen && password && totps.length === 0 && choice("code", "Add a sign-in code", addTotp),
+    passwordOpen &&
+      password &&
+      totps.length === 0 &&
+      choice("code", "Add an authenticator app", addTotp),
     status.can_commit &&
       status.dirty &&
       button(
@@ -698,6 +707,12 @@ function passkeyName(existing) {
   return candidate;
 }
 
+// Names set outside these pages may not say what they are.
+function passkeyLabel({ tag }, all) {
+  if (all.length === 1) return "Passkey";
+  return /passkey/i.test(tag) ? tag : `${tag} passkey`;
+}
+
 function newPassword(status) {
   // Password managers save the page's address, which mustn't hold the reset token.
   history.replaceState(null, "", location.pathname);
@@ -746,7 +761,7 @@ async function addTotp() {
   qr.make();
 
   show(
-    "Add a sign-in code",
+    "Authenticator app",
     null,
     h("img", { className: "qr", alt: "QR code", src: qr.createDataURL(6, 12) }),
     h("a", { className: "button", href: uri, textContent: "Open authenticator app" }),
