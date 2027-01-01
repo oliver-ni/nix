@@ -48,7 +48,7 @@ let
   };
 
   # Eversweet Ultra fountain: status, controls, live camera (Agora, re-served
-  # through HA's go2rtc) and recorded clips under Media.
+  # through HA's go2rtc) and recorded clips.
   petkit = pkgs.buildHomeAssistantComponent rec {
     owner = "Jezza34000";
     domain = "petkit";
@@ -76,6 +76,11 @@ let
     # key that changes on every start. Unpatched, a source left in go2rtc by
     # an earlier run counts as current and the camera stays blank.
     patches = [ ./home-assistant/petkit.patch ];
+
+    # Its media browser lists the whole media folder, the other cameras'
+    # included, as "Petkit", and opens clips only under /media.
+    # pet_recordings lists them instead.
+    postPatch = "rm custom_components/petkit/media_source.py";
   };
 
   # go2rtc with a petlibro:// source for the feeder's camera, which speaks a
@@ -154,6 +159,18 @@ let
     dependencies = [ python3Packages.pylitterbot ];
     ignoreVersionRequirement = [ "pylitterbot" ];
   };
+
+  # The clips the three integrations save, as flat lists under Media.
+  pet-recordings = pkgs.buildHomeAssistantComponent {
+    owner = "oliver-ni";
+    domain = "pet_recordings";
+    version = "1.0.0";
+
+    src = pkgs.runCommand "pet-recordings-src" { } ''
+      mkdir -p $out/custom_components
+      cp -r ${./home-assistant/pet_recordings} $out/custom_components/pet_recordings
+    '';
+  };
 in
 
 {
@@ -169,6 +186,7 @@ in
     ];
     customComponents = [
       litterrobot
+      pet-recordings
       petkit
       petlibro
       pkgs.home-assistant-custom-components.auth_oidc
@@ -180,6 +198,7 @@ in
     # (the trusted proxy) in .storage/http, not here.
     config = {
       default_config = { };
+      pet_recordings = { };
       frontend.themes = "!include_dir_merge_named themes";
       automation = "!include automations.yaml";
       script = "!include scripts.yaml";
@@ -225,7 +244,8 @@ in
       ];
 
       # One page built around the cats, with the litter box, fountain and
-      # feeder: cameras, status and controls. Their recordings are under Media.
+      # feeder: cameras, status and controls. Its Recordings buttons open
+      # pet_recordings' lists.
       lovelace.dashboards.pets-dashboard = {
         mode = "yaml";
         title = "Pets";

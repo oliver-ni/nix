@@ -1,0 +1,9 @@
+{
+  "domain": "pet_recordings",
+  "name": "Pet recordings",
+  "codeowners": [],
+  "dependencies": ["media_source"],
+  "documentation": "https://github.com/oliver-ni/nix",
+  "iot_class": "local_polling",
+  "version": "1.0.0"
+}
