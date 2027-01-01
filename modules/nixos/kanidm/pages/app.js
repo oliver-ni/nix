@@ -595,6 +595,8 @@ async function setup() {
       status.primary || status.passkeys.length ? "Reset your sign-in" : "Set up your account";
     account(status);
   } catch (err) {
+    // Kanidm's answer to a code it doesn't know is a 500 asking to wait.
+    if (err.body?.wait) return resetCode("Wrong code. Check it and try again.");
     if (err instanceof ApiError && err.status < 500) {
       return show("This link has expired or was already used", null);
     }
@@ -602,14 +604,14 @@ async function setup() {
   }
 }
 
-function resetCode() {
+function resetCode(problem) {
   show(
     "Set up or reset your account",
     null,
     form([field("Code", { name: "token", autocomplete: "off" })], "Continue", ({ token }) => {
       return go(`/ui/reset?${new URLSearchParams({ token: token.trim() })}`);
     }),
-    alertLine(),
+    alertLine(problem),
   );
 }
 
