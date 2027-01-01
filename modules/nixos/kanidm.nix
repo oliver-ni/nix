@@ -140,6 +140,7 @@ in
       groups = {
         ochazuke_users.overwriteMembers = false;
         ochazuke_admins.overwriteMembers = false;
+        home_assistant_users.overwriteMembers = false;
       };
 
       systems.oauth2 = {
@@ -200,18 +201,19 @@ in
           ];
         };
 
-        # Home Assistant (home-assistant.nix). Admins only: it controls the house.
+        # Home Assistant (home-assistant.nix). Not for all ochazuke_users: it
+        # controls the house. home_assistant_users sign in as regular users.
         home-assistant = {
           displayName = "Home Assistant";
           originUrl = "https://ha.${domain}/auth/oidc/callback";
           originLanding = "https://ha.${domain}";
           public = true;
           preferShortUsername = true;
-          scopeMaps.ochazuke_admins = [
+          scopeMaps = lib.genAttrs [ "ochazuke_admins" "home_assistant_users" ] (_: [
             "openid"
             "profile"
             "groups"
-          ];
+          ]);
         };
 
         # oauth2-proxy in front of PancakeSlicer (pancakeslicer.nix). Admins
