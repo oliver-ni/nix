@@ -111,7 +111,7 @@ views:
                 text: Recordings
                 tap_action:
                   action: navigate
-                  navigation_path: /media-browser
+                  navigation_path: /media-browser/browser/app%2Cmedia-source%3A%2F%2Fpet_recordings%2Ffeeder
               - type: button
                 icon: mdi:cog
                 text: Settings
@@ -149,6 +149,12 @@ views:
             heading: Fountain
             icon: mdi:fountain
             badges:
+              - type: button
+                icon: mdi:filmstrip
+                text: Recordings
+                tap_action:
+                  action: navigate
+                  navigation_path: /media-browser/browser/app%2Cmedia-source%3A%2F%2Fpet_recordings%2Ffountain
               - type: button
                 icon: mdi:cog
                 text: Settings
@@ -191,7 +197,7 @@ views:
                 text: Recordings
                 tap_action:
                   action: navigate
-                  navigation_path: /media-browser
+                  navigation_path: /media-browser/browser/app%2Cmedia-source%3A%2F%2Fpet_recordings%2Flitter-box
               - type: button
                 icon: mdi:cog
                 text: Settings
