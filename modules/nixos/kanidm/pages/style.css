@@ -364,6 +364,7 @@ input:focus-visible {
   padding: 0 18px;
   border-radius: 18px;
   background: #f5f5f7;
+  text-align: left;
 }
 
 .row .muted {

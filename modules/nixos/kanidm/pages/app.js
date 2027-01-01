@@ -627,13 +627,22 @@ function account(status) {
     setupTitle,
     usernameOf(status),
     ...status.passkeys.map((k) =>
-      row("passkey", k.tag, "Remove", () => again({ passkeyremove: k.uuid })),
+      row("passkey", passkeyLabel(k, status.passkeys), "Remove", () =>
+        again({ passkeyremove: k.uuid }),
+      ),
     ),
     password && row("password", "Password", "Change", () => newPassword(status)),
-    ...totps.map((name) => row("code", name, "Remove", () => again({ totpremove: name }))),
+    ...totps.map((name) =>
+      row("code", totps.length === 1 ? "Authenticator app" : `Authenticator app (${name})`, "Remove", () =>
+        again({ totpremove: name }),
+      ),
+    ),
     passwordOpen && !password && choice("password", "Set a password", () => newPassword(status)),
     passkeysOpen && choice("passkey", "Add a passkey", addPasskey),
-    passwordOpen && password && totps.length === 0 && choice("code", "Add a sign-in code", addTotp),
+    passwordOpen &&
+      password &&
+      totps.length === 0 &&
+      choice("code", "Add an authenticator app", addTotp),
     status.can_commit &&
       status.dirty &&
       button(
@@ -690,12 +699,19 @@ async function addPasskey() {
 // Tells passkeys apart when removing one: "iPhone passkey", "iPhone passkey 2".
 function passkeyName(existing) {
   const device =
-    navigator.userAgent.match(/iPhone|iPad|Android|Macintosh|Windows|Linux/)?.[0] ?? "";
-  const name = `${device.replace("Macintosh", "Mac")} passkey`.trim();
+    navigator.userAgent.match(/iPhone|iPad|Android|Macintosh|Windows|Linux/)?.[0] ?? "Unknown device";
+  const name = `${device.replace("Macintosh", "Mac")} passkey`;
   const taken = existing.map((k) => k.tag);
   let candidate = name;
   for (let n = 2; taken.includes(candidate); n++) candidate = `${name} ${n}`;
   return candidate;
+}
+
+// "iPhone passkey 2" reads "Passkey (iPhone 2)", unless another is stored as "iPhone 2".
+function passkeyLabel({ tag }, all) {
+  const short = (name) => name.replace(/ passkey(?=( \d+)?$)/, "");
+  const shared = all.filter((k) => short(k.tag) === short(tag)).length > 1;
+  return `Passkey (${shared ? tag : short(tag)})`;
 }
 
 function newPassword(status) {
@@ -746,7 +762,7 @@ async function addTotp() {
   qr.make();
 
   show(
-    "Add a sign-in code",
+    "Authenticator app",
     null,
     h("img", { className: "qr", alt: "QR code", src: qr.createDataURL(6, 12) }),
     h("a", { className: "button", href: uri, textContent: "Open authenticator app" }),
