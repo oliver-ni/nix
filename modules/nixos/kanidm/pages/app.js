@@ -633,7 +633,7 @@ function account(status) {
     ),
     password && row("password", "Password", "Change", () => newPassword(status)),
     ...totps.map((name) =>
-      row("code", totps.length === 1 ? "Authenticator app" : name, "Remove", () =>
+      row("code", totps.length === 1 ? "Authenticator app" : `Authenticator app (${name})`, "Remove", () =>
         again({ totpremove: name }),
       ),
     ),
@@ -699,18 +699,19 @@ async function addPasskey() {
 // Tells passkeys apart when removing one: "iPhone passkey", "iPhone passkey 2".
 function passkeyName(existing) {
   const device =
-    navigator.userAgent.match(/iPhone|iPad|Android|Macintosh|Windows|Linux/)?.[0] ?? "";
-  const name = `${device.replace("Macintosh", "Mac")} passkey`.trim();
+    navigator.userAgent.match(/iPhone|iPad|Android|Macintosh|Windows|Linux/)?.[0] ?? "Unknown device";
+  const name = `${device.replace("Macintosh", "Mac")} passkey`;
   const taken = existing.map((k) => k.tag);
   let candidate = name;
   for (let n = 2; taken.includes(candidate); n++) candidate = `${name} ${n}`;
   return candidate;
 }
 
-// Names set outside these pages may not say what they are.
+// "iPhone passkey 2" reads "Passkey (iPhone 2)", unless another is stored as "iPhone 2".
 function passkeyLabel({ tag }, all) {
-  if (all.length === 1) return "Passkey";
-  return /passkey/i.test(tag) ? tag : `Passkey (${tag})`;
+  const short = (name) => name.replace(/ passkey(?=( \d+)?$)/, "");
+  const shared = all.filter((k) => short(k.tag) === short(tag)).length > 1;
+  return `Passkey (${shared ? tag : short(tag)})`;
 }
 
 function newPassword(status) {
