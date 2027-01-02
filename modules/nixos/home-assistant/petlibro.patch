@@ -32,13 +32,13 @@ index 82cc9d1..e7fcaea 100644
 +            if plan.get("planId")
 +            and (plan.get("endExecutionDay") or this_day) >= this_day
 +        ]
-+        # The calendar reports 0 for a pending feed and stamps a dispensed one;
-+        # the entities expect the older codes (1 pending, 3 dispensed).
++        # The calendar reports 0 for a pending feed, 4 for one skipped today, and stamps a
++        # dispensed one; the entities expect the older codes (1 pending, 3 dispensed, 4 skipped).
 +        today_plans = [
 +            {
 +                **plan,
 +                "index": index,
-+                "state": 3 if plan.get("actualExecutionTime") else 1 if plan.get("state") == 0 else 6,
++                "state": 3 if plan.get("actualExecutionTime") else {0: 1, 4: 4}.get(plan.get("state"), 6),
 +            }
 +            for index, plan in enumerate(today.get("plans") or [])
 +        ]
@@ -218,7 +218,7 @@ index b1e15b7..3add07e 100644
          try:
              free_feeding_setting = await self.api.device_get_free_feeding_setting(self.serial)
              self.update_data({
-@@ -51,6 +90,40 @@ class Granary2VisionFeeder(GranarySmartCameraFeeder):
+@@ -51,6 +90,46 @@ class Granary2VisionFeeder(GranarySmartCameraFeeder):
              self.update_data({"dataRealInfo": {}})
              _LOGGER.error(f"Error refreshing data real info for Granary2VisionFeeder: {err}")
  
@@ -229,6 +229,12 @@ index b1e15b7..3add07e 100644
 +            return super().get_next_feed
 +        now_utc = dt_util.now(dt_util.UTC)
 +        next_feed = {}
++        # A feed skipped for today stays in the plan list; today's plan marks it.
++        skipped_today = {
++            plan.get("planId")
++            for plan in (self._data.get("getfeedingplantoday") or {}).get("plans", [])
++            if plan.get("state") == 4
++        }
 +        for feed in self._data.get("calendarFeedingPlan", []):
 +            if not (feed.get("enable") and ":" in (feed.get("executionTime") or "")):
 +                continue
@@ -248,7 +254,7 @@ index b1e15b7..3add07e 100644
 +                if day.isoformat() > (feed.get("endExecutionDay") or day.isoformat()):
 +                    break
 +                feed_time = datetime.combine(day, time(hour, minute), timezone)
-+                if feed_time <= now_local:
++                if feed_time <= now_local or (ahead == 0 and feed["id"] in skipped_today):
 +                    continue
 +                feed_time_utc = feed_time.astimezone(dt_util.UTC)
 +                if not next_feed or feed_time_utc < next_feed["utc_time"]:
@@ -259,7 +265,7 @@ index b1e15b7..3add07e 100644
      @property
      def night_vision(self) -> str:
          """Return the current night vision mode.
-@@ -143,6 +216,16 @@ class Granary2VisionFeeder(GranarySmartCameraFeeder):
+@@ -143,6 +222,16 @@ class Granary2VisionFeeder(GranarySmartCameraFeeder):
          """Return whether this product uses combined single-bowl telemetry."""
          return self.bowl_mode == "SINGLE_BOWL"
  

@@ -127,8 +127,26 @@ views:
             entity: sensor.granary_2_vision_last_feed_time
             name: Last fed
           - type: tile
+            entity: sensor.granary_2_vision_next_feed_time
+            name: Next feed
+          - type: tile
             entity: sensor.granary_2_vision_today_s_feeding_quantity_weight
             name: Fed today
+            grid_options:
+              columns: full
+          - type: markdown
+            title: Today's schedule
+            content: |
+              {% set feeds = (state_attr('binary_sensor.granary_2_vision_feeding_schedule', 'schedule') or []) | selectattr('today') | sort(attribute='time') %}
+              {% if feeds %}
+              | Time | Amount | |
+              |:--|:--|:--|
+              {%- for feed in feeds %}
+              | {{ strptime(feed.time, '%H:%M').strftime('%-I:%M %p') }} | {{ feed.amount_g }} g | {{ 'Off' if not feed.enabled else feed.state | replace('_', ' ') | capitalize }} |
+              {%- endfor %}
+              {% else %}
+              No feeds scheduled today.
+              {% endif %}
           - type: tile
             entity: button.granary_2_vision_manual_feed
             name: Feed now
