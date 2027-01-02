@@ -19,6 +19,7 @@ import re
 import sys
 from collections import Counter
 from datetime import datetime
+from http.client import IncompleteRead
 from pathlib import Path
 from urllib.request import Request, urlopen
 
@@ -76,10 +77,18 @@ class Arr:
         count = Counter(e["title"] for e in entries)
         return {e["title"]: e["id"] for e in entries if count[e["title"]] == 1}
 
+    def log(self, name):
+        try:
+            return self.get(f"log/file/{name}")
+        except IncompleteRead as e:
+            # The arrs cut the answer short when the file grows while they send it. The next run
+            # reads the rest.
+            return e.partial.rpartition(b"\n")[0].decode()
+
     def searches(self):
         files = [f for f in json.loads(self.get("log/file")) if ".debug" in f["filename"]]
         files.sort(key=lambda f: f["lastWriteTime"])
-        return searches(line for f in files for line in self.get(f"log/file/{f['filename']}").splitlines())
+        return searches(line for f in files for line in self.log(f["filename"]).splitlines())
 
 
 def films(arr):
